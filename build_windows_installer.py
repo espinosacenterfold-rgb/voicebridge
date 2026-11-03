@@ -1,5 +1,5 @@
 """Build a per-user Windows EXE installer from the verified portable manifest."""
-import hashlib,json,subprocess
+import argparse,hashlib,json,os,subprocess
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent
@@ -22,24 +22,51 @@ def quoted(value):
     if any(c in text for c in '\r\n"'):raise ValueError('Unsupported installer path')
     return '"'+text.replace('$','$$')+'"'
 
+def baseline_files(app):
+    manifest=app/'installer-payload.json'
+    if not manifest.is_file():manifest=app/'manifest.json'
+    data=json.loads(manifest.read_text(encoding='utf-8'))
+    records=data['files'] if isinstance(data,dict) else data
+    rows=[]
+    for record in records:
+        name=Path(record['file'])
+        if name.is_absolute() or '..' in name.parts:raise ValueError('Unsafe baseline path: '+str(name))
+        if set(name.parts)&{'voices','logs','results','private-voice','private-samples','__pycache__'}:
+            raise ValueError('Private baseline data: '+str(name))
+        path=app/name
+        if path.suffix.lower() in ('.wav','.mp3','.m4a','.flac','.env','.pyc') or path.name.startswith('.env'):
+            raise ValueError('Excluded baseline file: '+str(name))
+        if sha(path)!=record['sha256']:raise ValueError('Baseline checksum mismatch: '+str(name))
+        if name.parts[0]!='source' and name.name!='installer-payload.json':rows.append((name,path))
+    return rows,{'manifest':manifest.name,'sha256':sha(manifest),'verified_files':len(records)}
+
 def main():
-    if OUTPUT.exists():raise SystemExit('Preserving an existing installer; select another output version.')
+    global APP,BUILD,NSIS,OUTPUT,CSC
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--base-app',type=Path,default=APP,help='Verified installed application or portable baseline')
+    parser.add_argument('--nsis-dir',type=Path,default=NSIS,help='NSIS directory containing makensis.exe and COPYING')
+    parser.add_argument('--build-dir',type=Path,default=SOURCE/'build/installer-0.9.1')
+    parser.add_argument('--output',type=Path,default=SOURCE/'dist/VoiceBridge-Setup-0.9.1.exe')
+    parser.add_argument('--csc',type=Path,default=CSC,help='Windows .NET Framework C# compiler')
+    parser.add_argument('--check-only',action='store_true',help='Verify inputs without compiling or installing')
+    options=parser.parse_args()
+    APP=options.base_app.resolve();BUILD=options.build_dir.resolve();NSIS=options.nsis_dir.resolve()
+    OUTPUT=options.output.resolve();CSC=options.csc.resolve()
+    for path in (CSC,NSIS/'makensis.exe',NSIS/'COPYING'):
+        if not path.is_file():raise SystemExit('Required build tool is missing: '+str(path))
+    rows,baseline=baseline_files(APP)
+    if options.check_only:
+        print(json.dumps({'base_app':str(APP),'baseline':baseline,'inputs_verified':True},indent=2))
+        return
+    if OUTPUT.exists():raise SystemExit('Preserving an existing installer; choose another --output path.')
     BUILD.mkdir(parents=True,exist_ok=True)
+    OUTPUT.parent.mkdir(parents=True,exist_ok=True)
     subprocess.run([str(CSC),'/nologo','/codepage:65001','/target:exe','/r:System.Drawing.dll',
                     '/out:'+str(BUILD/'BuildIcon.exe'),str(SOURCE/'installer/BuildIcon.cs')],check=True)
     subprocess.run([str(BUILD/'BuildIcon.exe'),str(BUILD/'TkTranslator.ico')],check=True)
     subprocess.run([str(CSC),'/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',
                     '/r:System.Windows.Forms.dll','/win32icon:'+str(BUILD/'TkTranslator.ico'),
                     '/out:'+str(BUILD/'TkTranslator.exe'),str(SOURCE/'installer/Launcher.cs')],check=True)
-    rows=[]
-    for record in json.loads((APP/'manifest.json').read_text(encoding='utf-8')):
-        name=Path(record['file'])
-        assert not name.is_absolute() and '..' not in name.parts
-        assert not set(name.parts)&{'voices','logs','results','private-voice','private-samples','__pycache__'}
-        path=APP/name
-        assert path.suffix.lower() not in ('.wav','.mp3','.env','.pyc')
-        assert sha(path)==record['sha256'],str(name)
-        rows.append((name,path))
     for name,path in [('TkTranslator.exe',BUILD/'TkTranslator.exe'),('TkTranslator.ico',BUILD/'TkTranslator.ico'),
                       ('runtime/msvcp140.dll',next((APP/'runtime/Lib/site-packages/numpy.libs').glob('msvcp140-*.dll'))),
                       ('安装与部署说明.txt',SOURCE/'installer/安装与部署说明.txt'),
@@ -63,8 +90,10 @@ def main():
     for name,path in rows:
         assert path.suffix.lower() not in ('.wav','.mp3','.env','.pyc')
         assert not set(name.parts)&{'voices','logs','results','private-voice','private-samples','__pycache__'}
-    provenance={'product_version':'0.9.1','installer_tool':json.loads((TOOLS/'NSIS_SOURCE.json').read_text()),
-                'base_distribution':json.loads((BASE/'local-build-cache/employee-package-validation-0.8.json').read_text()),
+    tool_source=SOURCE/'distribution/nsis-source.json'
+    if not tool_source.is_file():tool_source=TOOLS/'NSIS_SOURCE.json'
+    provenance={'product_version':'0.9.1','installer_tool':json.loads(tool_source.read_text()),
+                'base_distribution':baseline,
                 'api_keys_or_personal_voices_in_installer':False,'authenticode_signed':False,
                 'files':[{'file':name.as_posix(),'bytes':path.stat().st_size,'sha256':sha(path)} for name,path in rows]}
     manifest=BUILD/'installer-payload.json';manifest.write_text(json.dumps(provenance,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -93,12 +122,13 @@ def main():
     preflight=[arg.replace(str(OUTPUT),str(BUILD/'Installer-syntax-check.exe'))
                .replace(str(BUILD/'install-files.nsh'),str(BUILD/'syntax-install.nsh'))
                .replace(str(BUILD/'uninstall-files.nsh'),str(BUILD/'syntax-uninstall.nsh')) for arg in args]
-    subprocess.run(preflight,check=True)
+    compiler_env=os.environ.copy();compiler_env.pop('__COMPAT_LAYER',None)
+    subprocess.run(preflight,check=True,env=compiler_env)
     print('Installer script compilation checked; packing full payload.',flush=True)
-    subprocess.run(args,check=True)
+    subprocess.run(args,check=True,env=compiler_env)
     report={'file':str(OUTPUT),'bytes':OUTPUT.stat().st_size,'sha256':sha(OUTPUT),'payload_files':len(rows),
             'builder':'NSIS 3.13','authenticode_signed':False,'personal_audio_or_credentials_in_payload':False}
-    (BASE/'local-build-cache/installer-build-validation-0.9.1.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    (BUILD/'build-validation.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
     print(json.dumps(report),flush=True)
 
 if __name__=='__main__':main()

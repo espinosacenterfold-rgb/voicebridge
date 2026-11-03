@@ -24,3 +24,7 @@ build/
 *.exe
 *.zip
 ai-service.json
+*.pem
+*.key
+*.pfx
+*.p12

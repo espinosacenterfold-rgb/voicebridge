@@ -1,0 +1,12 @@
+{
+  "offline_regression": {
+    "tests": 134,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "test_models_or_live_api_calls": false,
+  "original_installer_baseline_files_verified": 9121,
+  "csharp_launcher_and_nsis_script_compiled": true,
+  "hardware_audio_on_new_machine_tested": false
+}

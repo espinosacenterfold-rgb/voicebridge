@@ -1,0 +1,12 @@
+{
+  "version": "0.9.1",
+  "target": "Windows 10/11 Intel/AMD x64",
+  "installer": {
+    "file": "VoiceBridge-Setup-0.9.1.exe",
+    "bytes": 1167850085,
+    "sha256": "942887c4f1328870503ce3682a01aa7db40c7dc337cc99ba9914e117f674a567"
+  },
+  "bundled_runtime_and_models": true,
+  "personal_voices_or_credentials_in_release": false,
+  "authenticode_signed": false
+}

@@ -1,0 +1,2 @@
+# Offline unit/regression tests; models and API credentials are not required.
+pytest==9.2.0

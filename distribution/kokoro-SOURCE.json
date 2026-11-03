@@ -1,0 +1,9 @@
+{
+  "source": "https://github.com/cmusphinx/cmudict",
+  "source_material": "checksum-verified handed-off evidence/cmudict-source.dict",
+  "source_dict_sha256": "286782f036cd341701058943e0615475c8d543ff1ead5b9ddaafd095a352d66a",
+  "derived_lexicon_sha256": "d1f4e6f2b7da42e9c80793353825d02a785c912b1ab6f180c2939d2670b01a4c",
+  "word_entries": 125112,
+  "license": "BSD-style CMUdict license retained verbatim",
+  "conversion_script_sha256": "19439e437d6e9cff94aa20ef6be2c15fb4714a9975b1fc4d7cbc8cdbef2493ed"
+}

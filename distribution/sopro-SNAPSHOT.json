@@ -1,0 +1,62 @@
+{
+  "repository": "samuel-vitorino/sopro-v2-turbo",
+  "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+  "artifacts": [
+    {
+      "file": "README.md",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/README.md",
+      "sha256": null,
+      "bytes": 5878,
+      "download_sha256": "0cd5af86ff15be2d0585fbda61f112ce94031108b0ff3f169477c7485dd0fca9"
+    },
+    {
+      "file": "config.json",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/config.json",
+      "sha256": null,
+      "bytes": 4481,
+      "download_sha256": "9d5a45b510a0e24620700e0f80288cff2441b9d826416d6fd7ef745b485476f4"
+    },
+    {
+      "file": "model.safetensors",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/model.safetensors",
+      "sha256": "4a68c1b636b1201cb5f808475a8c05d9711dae041f2933084c9cf4f6f12677e3",
+      "bytes": 486332212,
+      "download_sha256": "4a68c1b636b1201cb5f808475a8c05d9711dae041f2933084c9cf4f6f12677e3"
+    },
+    {
+      "file": "semantic_encoder.safetensors",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/semantic_encoder.safetensors",
+      "sha256": "d1d1bccdfffdcd6d01d802a3e5dbefa0674c660f5022d87ec14e3271596c5c5f",
+      "bytes": 82497708,
+      "download_sha256": "d1d1bccdfffdcd6d01d802a3e5dbefa0674c660f5022d87ec14e3271596c5c5f"
+    },
+    {
+      "file": "speaker_encoder.safetensors",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/speaker_encoder.safetensors",
+      "sha256": "67422a45d801542ee0aa55ce824f570ceb1c6b2283b4e74978c1b4673b49acd7",
+      "bytes": 10784100,
+      "download_sha256": "67422a45d801542ee0aa55ce824f570ceb1c6b2283b4e74978c1b4673b49acd7"
+    },
+    {
+      "file": "tokenizer.model",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/tokenizer.model",
+      "sha256": "2d76e7a4e8dbd0a4d2137c13200ac9710ad3fd93fad20a61f71102ab7bae754d",
+      "bytes": 370821,
+      "download_sha256": "2d76e7a4e8dbd0a4d2137c13200ac9710ad3fd93fad20a61f71102ab7bae754d"
+    },
+    {
+      "file": "vocoder.safetensors",
+      "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+      "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/vocoder.safetensors",
+      "sha256": "07e5561491cce41f7f90cfdb94b2ff263ff5742c3d89339db99b17ad82cc3f44",
+      "bytes": 54348240,
+      "download_sha256": "07e5561491cce41f7f90cfdb94b2ff263ff5742c3d89339db99b17ad82cc3f44"
+    }
+  ]
+}
