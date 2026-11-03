@@ -1,0 +1,13 @@
+{
+  "name": "SenseNova Token Plan — text translation only",
+  "base_url": "https://token.sensenova.cn/v1",
+  "model": "sensenova-6.8-flash-lite",
+  "api_key_env": "SENSENOVA_API_KEY",
+  "credential_hosts": ["token.sensenova.cn"],
+  "token_limit_field": "max_tokens",
+  "max_output_tokens": 512,
+  "request_options": {"reasoning_effort": "none", "temperature": 0},
+  "source": "User-supplied documentation from https://platform.sensenova.cn/docs",
+  "verified_live": false,
+  "note": "Text/image API documentation; no speech interface or monetary price verified. No automatic fallback."
+}

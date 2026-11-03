@@ -1,0 +1,11 @@
+{
+  "name": "TEMPLATE ONLY — not a working endpoint",
+  "base_url": "https://api.provider.invalid/v1",
+  "model": "VERIFIED_MODEL_ID",
+  "api_key_env": "OTHER_TRANSLATION_API_KEY",
+  "credential_hosts": ["api.provider.invalid"],
+  "token_limit_field": "max_tokens",
+  "max_output_tokens": 512,
+  "request_options": {},
+  "note": "Replace only after checking the provider's identity, authorization, terms, region, actual model, API protocol, pricing and limits. Never reuse SENSENOVA_API_KEY."
+}

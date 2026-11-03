@@ -1,0 +1,4 @@
+numpy==2.5.4
+sherpa-onnx==2.0.1
+sherpa-onnx-core==2.0.1
+pytest==9.2.0
