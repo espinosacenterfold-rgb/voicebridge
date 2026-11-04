@@ -51,6 +51,7 @@ class Profile:
     token_limit_field: str
     options: dict
     allow_empty_key: bool = False
+    allow_usage: bool = False
 
 
 def normalize_custom_endpoint(value):
@@ -72,14 +73,14 @@ def normalize_custom_endpoint(value):
     return urllib.parse.urlunsplit((url.scheme,url.netloc,path,'','')),loopback
 
 
-def custom_profile_data(name,base_url,model,token_field='max_tokens',options=None):
+def custom_profile_data(name,base_url,model,token_field='max_tokens',options=None,allow_usage=False):
     base,local=normalize_custom_endpoint(base_url)
     if not isinstance(model,str) or not model.strip() or len(model)>160:raise ValueError('请填写有效的模型名称。')
     if token_field not in ('max_tokens','max_completion_tokens'):raise ValueError('输出长度字段不正确。')
     return {'name':name.strip() or '自定义 AI 服务','base_url':base,'model':model.strip(),
             'api_key_env':'TKTRANSLATOR_CUSTOM_API_KEY','credential_hosts':[urllib.parse.urlsplit(base).hostname],
             'max_output_tokens':512,'token_limit_field':token_field,'request_options':options or {},
-            'custom_endpoint':True,'allow_empty_key':local}
+            'custom_endpoint':True,'allow_empty_key':local,'allow_usage':bool(allow_usage)}
 
 
 def load_profile(path=None):
@@ -114,7 +115,8 @@ def load_profile(path=None):
     if not isinstance(options, dict) or set(options) - {'reasoning_effort', 'thinking', 'temperature', 'top_p'}:
         raise ValueError('只允许显式推理/采样选项；不接受 tools、地址或鉴权覆盖。')
     return Profile(d.get('name', model), base if custom else d['base_url'].rstrip('/'), model,
-                   key_env, count, field, options,custom and local and d.get('allow_empty_key') is True)
+                   key_env, count, field, options,custom and local and d.get('allow_empty_key') is True,
+                   d.get('allow_usage') is True)
 
 
 def prompt_for(mode):

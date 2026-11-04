@@ -29,6 +29,7 @@ from text_gateway import normalize_custom_endpoint
 # 激活锁（2026-11-03 接入）：license.py 只用标准库，激活码一次性、绑定本机，
 # 每次打开都要联网验证。应用里没有任何服务器密钥（见 app/INTEGRATION.md）。
 from license import check_activation, activate, LicenseError
+from updater import start_update_check
 
 ROOT=Path(__file__).resolve().parent
 PREVIEW="Hello, it's good to meet you. This is my voice speaking another language."
@@ -60,7 +61,7 @@ class App:
             base,_=normalize_custom_endpoint(self.service_url.get())
             same=base==self.profile.base_url and self.service_model.get().strip()==self.profile.model
             options=self.profile.options if same else {}
-            self.profile=self.service_store.save(self.service_name.get(),base,self.service_model.get(),self.token_field.get(),options)
+            self.profile=self.service_store.save(self.service_name.get(),base,self.service_model.get(),self.token_field.get(),options,allow_usage=self.allowed.get())
             self.profile_path=self.service_store.path;self.processes.cancel()
             self.service_note.set('设置已保存。Key 仅用于本次运行。')
             self.ui.service_summary.set('AI 已配置' if self.key.get().strip() or self.profile.allow_empty_key else 'AI 待填写 Key')
@@ -121,8 +122,10 @@ class App:
         if self.recording or self.active or self.manual_busy.is_set():messagebox.showinfo('请先停止','请等待当前任务完成，再测试 API。');return
         try:self.apply_service(silent=True)
         except SpeechError as exc:messagebox.showinfo('需要配置',str(exc));return
-        if not self.allowed.get() or (not self.key.get().strip() and not self.profile.allow_empty_key):
-            self.ui.show('service');messagebox.showinfo('需要配置','请填写此服务的 Key，并允许调用 AI 服务。');return
+        if not self.allowed.get():
+            self.ui.show('service');messagebox.showinfo('需要配置','还没有允许调用 AI 服务：请在 AI 服务页勾选“允许调用已配置的 AI 服务”。');return
+        if not self.key.get().strip() and not self.profile.allow_empty_key:
+            self.ui.show('service');messagebox.showinfo('需要配置','请在 AI 服务页填写此服务的 Key。');return
         try:
             limit=int(self.request_limit.get())
             if not 1<=limit<=10000:raise ValueError()
@@ -424,7 +427,7 @@ class App:
         if self.setup_window and self.setup_window.window.winfo_exists():self.setup_window.close()
         self.halt();self.closed=True;self.key.set('')
         folder=self.session_log.path.parent;stamp=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime('%Y%m%d-%H%M%S')
-        report={'version':'0.9.1','attempted_text_requests':self.budget.used,'request_limit':self.budget.limit,'events':self.metrics,
+        report={'version':'0.9.2','attempted_text_requests':self.budget.used,'request_limit':self.budget.limit,'events':self.metrics,
                 'raw_audio_or_text_saved':False,'api_key_saved':False,'iphone_tested':False,
                 'measurement':'local processing/buffer timing, not physical audible latency'}
         (folder/f'voice-session-{stamp}-{uuid.uuid4().hex[:6]}.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -480,6 +483,19 @@ def show_activation_dialog(root):
     return result["ok"]
 
 
+def _exit_for_update(root):
+    """更新安装时退出应用：关主窗口后直接退出进程。
+
+    用 os._exit 而不用等解释器慢慢收尾——助手脚本在等这个进程退出，
+    必须保证进程真的退出，否则安装程序会以为应用还在运行。调用前助手脚本已经启动。
+    """
+    try:
+        root.destroy()
+    except Exception:
+        pass
+    os._exit(0)
+
+
 def main():
     root=tk.Tk()
     # --- 激活检查：主界面出现之前先过锁 ---
@@ -496,6 +512,14 @@ def main():
             root.destroy()
             return  # 用户放弃激活，直接退出，不进主界面
     root.deiconify()
+    # --- 自动更新检查：激活通过后才查（见 updater.py）---
+    # 后台线程查新版，查不到/断网都静默跳过，不阻塞启动、不干扰激活。
+    # 有新版时弹确认框；用户点“立即更新”才会下载新版安装包，下载完校验通过后
+    # 由助手脚本等应用退出后启动安装程序；点“暂不更新”就正常用当前版本。
+    try:
+        start_update_check(root, exit_app=lambda: _exit_for_update(root))
+    except Exception:
+        pass
     try:
         app=App(root)
         if '--session-input' in sys.argv:

@@ -1,6 +1,6 @@
 """VoiceBridge desktop visual system.
 
-Fluent 2 / Windows-native redesign (VoiceBridge 0.9.1).
+Fluent 2 / Windows-native redesign (VoiceBridge 0.9.2).
 
 Presentation only. This module owns layout, type, colour and spacing; it
 must not change translation, ASR, TTS, audio, API, logging or budget logic,
@@ -221,7 +221,7 @@ class DesktopUI:
                 side='left', padx=(0, 8))
         label(brand, '声桥', size=14, color=INK, bg=BG_SIDEBAR,
               bold=True).pack(side='left')
-        label(brand, '0.9.1', size=11, color=TERTIARY, bg=BG_SIDEBAR,
+        label(brand, '0.9.2', size=11, color=TERTIARY, bg=BG_SIDEBAR,
               font=EN).pack(side='left', padx=(8, 0))
         for key, text in [('workspace', '实时翻译'), ('voices', '声音档案'),
                           ('devices', '音频设备'), ('service', 'AI 服务'),
@@ -539,7 +539,10 @@ class DesktopUI:
         a.service_url = tk.StringVar(value=a.profile.base_url)
         a.service_model = tk.StringVar(value=a.profile.model)
         a.key = tk.StringVar()
-        a.allowed = tk.BooleanVar(value=False)
+        # Restore the saved "allow calling" choice (ai-service.json);
+        # older profiles without the field default to unchecked.
+        a.allowed = tk.BooleanVar(
+            value=bool(getattr(a.profile, 'allow_usage', False)))
         a.request_limit = tk.StringVar(value='300')
         a.token_field = tk.StringVar(value=a.profile.token_limit_field)
         form = tk.Frame(body, bg=BG_APP)

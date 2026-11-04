@@ -21,10 +21,10 @@
 部署与升级
 运行环境和模型随包提供，安装阶段不需要联网下载依赖。
 支持 Intel/AMD 64 位 Windows 10/11，安装到当前用户目录。
-默认目录：%LOCALAPPDATA%\Programs\TkTranslator。
+安装时会让用户选择安装位置，默认目录：%LOCALAPPDATA%\Programs\TkTranslator。
 安装或升级前先退出程序，升级会保留个人声音档案和 AI 地址设置。
 可在 Windows“已安装的应用”中卸载，也可运行安装目录中的 Uninstall.exe。
-静默部署：VoiceBridge-Setup-0.9.1.exe /S
+静默部署：VoiceBridge-Setup-0.9.2.exe /S（静默安装不弹目录选择页，装到默认目录或上次安装的位置）
 声音、配置和记录位于 %LOCALAPPDATA%\TkTranslator，不随通用安装包提供。
 源码、依赖来源与第三方许可见 source、licenses 和 installer-payload.json。
 安装包尚未使用企业代码签名证书签名。

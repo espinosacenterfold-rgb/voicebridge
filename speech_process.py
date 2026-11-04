@@ -46,7 +46,8 @@ class Processes:
                 last=int(elapsed);on_status({'elapsed_s':round(elapsed,1),'timeout_s':timeout})
         if stop.is_set():raise SpeechError('任务已取消。')
         raw=result[0] if result else b''
-        if not raw or len(raw)>8*1024*1024:raise SpeechError('本地语音进程没有返回有效结果。')
+        if not raw:raise SpeechError('本地语音进程没有返回结果：本地语音引擎启动失败，可能是运行环境或语音模型缺失，请检查安装目录下的 runtime/ 与 models/ 是否完整，或重新安装声桥。')
+        if len(raw)>8*1024*1024:raise SpeechError('本地语音进程返回的结果过大。')
         try:return json.loads(raw)
         except (ValueError,UnicodeDecodeError):raise SpeechError('本地语音响应无效。') from None
     def local(self,request,stop,key_env=None,on_status=None):

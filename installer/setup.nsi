@@ -12,10 +12,10 @@ BrandingText "声桥 VoiceBridge · 实时语音翻译"
 SetFont "Microsoft YaHei UI" 9
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
-VIProductVersion "0.9.1.0"
+VIProductVersion "0.9.2.0"
 VIAddVersionKey /LANG=2052 "ProductName" "声桥"
 VIAddVersionKey /LANG=2052 "FileDescription" "声桥安装程序"
-VIAddVersionKey /LANG=2052 "FileVersion" "0.9.1"
+VIAddVersionKey /LANG=2052 "FileVersion" "0.9.2"
 VIAddVersionKey /LANG=2052 "LegalCopyright" "第三方组件版权见安装目录中的 licenses"
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -30,6 +30,8 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" "第三方组件版权见安装目�
 !define MUI_FINISHPAGE_RUN "$INSTDIR\TkTranslator.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "现在打开声桥"
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择声桥的安装位置（默认已填好，也可以改到别的盘或文件夹）。"
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -84,7 +86,7 @@ Section "声桥" Main
     CreateShortcut "$SMPROGRAMS\声桥\卸载声桥.lnk" "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "Software\TkTranslator" "InstallDir" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "DisplayName" "声桥"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "DisplayVersion" "0.9.1"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "DisplayVersion" "0.9.2"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "InstallLocation" "$INSTDIR"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "DisplayIcon" "$INSTDIR\TkTranslator.exe"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TkTranslator" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'

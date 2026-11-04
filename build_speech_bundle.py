@@ -12,7 +12,7 @@ TARGET=ROOT/'portable-build/stage-speech/TkTranslator-speech-test'
 APP=['portable_bootstrap.py','portable_doctor.py','portable_support.py','text_gateway.py',
      'comment_panel.py','gateway_bench.py','sensenova_start.py','native_audio.py','audio_probe.py',
      'speech_app.py','speech_core.py','speech_engine.py','speech_http.py','speech_process.py',
-     'diagnostics.py','voice_profiles.py','voice_setup.py','natural_voice.py','pooled_gateway.py','desktop_ui.py','service_settings.py',
+     'diagnostics.py','voice_profiles.py','voice_setup.py','natural_voice.py','pooled_gateway.py','desktop_ui.py','service_settings.py','license.py','updater.py',
      'assets/voicebridge.ico','assets/voicebridge.png','assets/voicebridge.svg','assets/voicebridge-wordmark.svg',
      'samples.json','translation_prompt.txt','profiles/sensenova.json','profiles/other-provider.example.json',
      'LICENSE-research-tools.txt','语音测试版使用说明.md','第三方与模型说明.md']

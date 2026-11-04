@@ -8,8 +8,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("声桥 VoiceBridge")]
 [assembly: AssemblyProduct("TkTranslator")]
 [assembly: AssemblyDescription("声桥实时语音翻译")]
-[assembly: AssemblyVersion("0.9.1.0")]
-[assembly: AssemblyFileVersion("0.9.1.0")]
+[assembly: AssemblyVersion("0.9.2.0")]
+[assembly: AssemblyFileVersion("0.9.2.0")]
 
 internal static class Launcher
 {

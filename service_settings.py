@@ -15,8 +15,8 @@ class ServiceSettings:
             except (ValueError,KeyError,TypeError,OSError):pass
         return Path(default)
 
-    def save(self,name,base_url,model,token_field='max_tokens',options=None):
-        data=custom_profile_data(name,base_url,model,token_field,options)
+    def save(self,name,base_url,model,token_field='max_tokens',options=None,allow_usage=False):
+        data=custom_profile_data(name,base_url,model,token_field,options,allow_usage=allow_usage)
         self.path.parent.mkdir(parents=True,exist_ok=True)
         handle,temporary=tempfile.mkstemp(prefix='.ai-service-',suffix='.json',dir=self.path.parent)
         try:

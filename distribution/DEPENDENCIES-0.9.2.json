@@ -1,0 +1,153 @@
+{
+  "version": "0.9.2",
+  "target": "Windows 10/11 Intel/AMD x64",
+  "python": "3.12.16 / standalone 20261026",
+  "runtime_archive_sha256": "590dfcbe3a34c07301e6332e13e2188b98655cd072b08afa45a7998dc4c22bc5",
+  "windows_wheels": [
+    {
+      "name": "sherpa-onnx",
+      "version": "2.0.1",
+      "wheel": "sherpa_onnx-2.0.1-cp312-cp312-win_amd64.whl",
+      "sha256": "9f25448a1af23a013064264b9e2241e0c5d0e1941aeb82dafa969520c694efb9",
+      "source": "https://files.pythonhosted.org/packages/61/31/1cac1c087f82f26cb57c76ebf62457771a49e3707e8af3395cd9fa6ee8ce/sherpa_onnx-2.0.1-cp312-cp312-win_amd64.whl",
+      "matched_pypi_digest": true
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.4",
+      "wheel": "numpy-2.5.4-cp312-cp312-win_amd64.whl",
+      "sha256": "a7b1b6353e36a7e50de2973a38d705c88ee93adcf120673cee7f45a4a3fa223a",
+      "source": "https://files.pythonhosted.org/packages/12/33/fefe62073dc8acfd0f2b9ed7c003af2f50aa61555e113e6db02b8f79f145/numpy-2.5.4-cp312-cp312-win_amd64.whl",
+      "matched_pypi_digest": true
+    },
+    {
+      "name": "sherpa-onnx-core",
+      "version": "2.0.1",
+      "wheel": "sherpa_onnx_core-2.0.1-py3-none-win_amd64.whl",
+      "sha256": "08890e9ea23ed2f59f81d5840c63b6b5cc8674d0f6e48d9069126a848aa0e022",
+      "source": "https://files.pythonhosted.org/packages/68/ea/8f02cc34c19d956697dda2f2c470c14cd6b7af77f3ae855c514a86039b68/sherpa_onnx_core-2.0.1-py3-none-win_amd64.whl",
+      "matched_pypi_digest": true
+    }
+  ],
+  "tts_archives": [
+    {
+      "file": "kokoro-int8-en-v0_19.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-en-v0_19.tar.bz2",
+      "sha256": "c9f0dd393615805b0bab050c340834d5e684e732aec91c0e860cd30e982c08bd",
+      "matched_publisher_digest": true
+    },
+    {
+      "file": "kitten-nano-en-v0_8-int8.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kitten-nano-en-v0_8-int8.tar.bz2",
+      "sha256": "6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd",
+      "matched_publisher_digest": true
+    }
+  ],
+  "sensevoice_archive": {
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+    "archive_sha256": "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+    "matches_recorded_publisher_digest": true,
+    "bytes": 163002883
+  },
+  "lexicon": {
+    "source": "https://github.com/cmusphinx/cmudict",
+    "source_material": "checksum-verified handed-off evidence/cmudict-source.dict",
+    "source_dict_sha256": "286782f036cd341701058943e0615475c8d543ff1ead5b9ddaafd095a352d66a",
+    "derived_lexicon_sha256": "d1f4e6f2b7da42e9c80793353825d02a785c912b1ab6f180c2939d2670b01a4c",
+    "word_entries": 125112,
+    "license": "BSD-style CMUdict license retained verbatim",
+    "conversion_script_sha256": "19439e437d6e9cff94aa20ef6be2c15fb4714a9975b1fc4d7cbc8cdbef2493ed"
+  },
+  "api_calls_by_builder": 0,
+  "windows_execution_by_builder": false,
+  "gpu_required": false,
+  "kitten_original_weight_license_directly_verified": false,
+  "espeak_runtime_or_data_distributed": false,
+  "zipvoice_artifacts": [
+    {
+      "file": "sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-zipvoice-distill-int8-zh-en-emilia.tar.bz2",
+      "sha256": "77219c8b40f4ee8d73a7f902305ff6c1128ef9b54461c41b4ca6ed890b6c2803",
+      "bytes": 109162785
+    },
+    {
+      "file": "lexicon-en-us.txt",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt",
+      "sha256": "8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a",
+      "bytes": 6305773
+    },
+    {
+      "file": "vocos_24khz.onnx",
+      "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos_24khz.onnx",
+      "sha256": "bcb3b970e384161c4d634f0bb9e999ff1c471b34c9bc0b1049a5014065ed3cc0",
+      "bytes": 54157409
+    }
+  ],
+  "sopro_artifacts": {
+    "repository": "samuel-vitorino/sopro-v2-turbo",
+    "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+    "artifacts": [
+      {
+        "file": "README.md",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/README.md",
+        "sha256": null,
+        "bytes": 5878,
+        "download_sha256": "0cd5af86ff15be2d0585fbda61f112ce94031108b0ff3f169477c7485dd0fca9"
+      },
+      {
+        "file": "config.json",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/config.json",
+        "sha256": null,
+        "bytes": 4481,
+        "download_sha256": "9d5a45b510a0e24620700e0f80288cff2441b9d826416d6fd7ef745b485476f4"
+      },
+      {
+        "file": "model.safetensors",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/model.safetensors",
+        "sha256": "4a68c1b636b1201cb5f808475a8c05d9711dae041f2933084c9cf4f6f12677e3",
+        "bytes": 486332212,
+        "download_sha256": "4a68c1b636b1201cb5f808475a8c05d9711dae041f2933084c9cf4f6f12677e3"
+      },
+      {
+        "file": "semantic_encoder.safetensors",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/semantic_encoder.safetensors",
+        "sha256": "d1d1bccdfffdcd6d01d802a3e5dbefa0674c660f5022d87ec14e3271596c5c5f",
+        "bytes": 82497708,
+        "download_sha256": "d1d1bccdfffdcd6d01d802a3e5dbefa0674c660f5022d87ec14e3271596c5c5f"
+      },
+      {
+        "file": "speaker_encoder.safetensors",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/speaker_encoder.safetensors",
+        "sha256": "67422a45d801542ee0aa55ce824f570ceb1c6b2283b4e74978c1b4673b49acd7",
+        "bytes": 10784100,
+        "download_sha256": "67422a45d801542ee0aa55ce824f570ceb1c6b2283b4e74978c1b4673b49acd7"
+      },
+      {
+        "file": "tokenizer.model",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/tokenizer.model",
+        "sha256": "2d76e7a4e8dbd0a4d2137c13200ac9710ad3fd93fad20a61f71102ab7bae754d",
+        "bytes": 370821,
+        "download_sha256": "2d76e7a4e8dbd0a4d2137c13200ac9710ad3fd93fad20a61f71102ab7bae754d"
+      },
+      {
+        "file": "vocoder.safetensors",
+        "revision": "c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312",
+        "source": "https://huggingface.co/samuel-vitorino/sopro-v2-turbo/resolve/c12d0dc7c4a33b3cb6ea3d11ceb70bc60c7c6312/vocoder.safetensors",
+        "sha256": "07e5561491cce41f7f90cfdb94b2ff263ff5742c3d89339db99b17ad82cc3f44",
+        "bytes": 54348240,
+        "download_sha256": "07e5561491cce41f7f90cfdb94b2ff263ff5742c3d89339db99b17ad82cc3f44"
+      }
+    ]
+  },
+  "cpu_torch": "2.11.0+cpu",
+  "sopro": "2.2.0",
+  "urllib3": "2.8.0",
+  "personal_voice_data_in_package": false,
+  "api_key_in_package": false
+}

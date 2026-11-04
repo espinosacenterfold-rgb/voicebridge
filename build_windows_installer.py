@@ -5,10 +5,10 @@ from pathlib import Path
 SOURCE=Path(__file__).resolve().parent
 BASE=SOURCE.parent
 APP=BASE/'TkTranslator-employee-test-0.8'
-BUILD=BASE/'local-build-cache/installer-build-0.9.1'
+BUILD=BASE/'local-build-cache/installer-build-0.9.2'
 TOOLS=BASE/'local-build-cache/installer-tools'
 NSIS=TOOLS/'nsis-3.13-portable/nsis-3.13'
-OUTPUT=BASE/'VoiceBridge-Setup-0.9.1.exe'
+OUTPUT=BASE/'VoiceBridge-Setup-0.9.2.exe'
 CSC=Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319/csc.exe')
 
 def sha(path):
@@ -45,8 +45,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-app',type=Path,default=APP,help='Verified installed application or portable baseline')
     parser.add_argument('--nsis-dir',type=Path,default=NSIS,help='NSIS directory containing makensis.exe and COPYING')
-    parser.add_argument('--build-dir',type=Path,default=SOURCE/'build/installer-0.9.1')
-    parser.add_argument('--output',type=Path,default=SOURCE/'dist/VoiceBridge-Setup-0.9.1.exe')
+    parser.add_argument('--build-dir',type=Path,default=SOURCE/'build/installer-0.9.2')
+    parser.add_argument('--output',type=Path,default=SOURCE/'dist/VoiceBridge-Setup-0.9.2.exe')
     parser.add_argument('--csc',type=Path,default=CSC,help='Windows .NET Framework C# compiler')
     parser.add_argument('--check-only',action='store_true',help='Verify inputs without compiling or installing')
     options=parser.parse_args()
@@ -81,7 +81,7 @@ def main():
     for name in sorted(set(tracked+extra)-{''}):
         path=Path(name);assert not path.is_absolute() and '..' not in path.parts
         if (SOURCE/path).is_file():rows.append((Path('source')/path,SOURCE/path))
-    dependencies=json.loads((APP/'DEPENDENCIES.json').read_text(encoding='utf-8'));dependencies['version']='0.9.1'
+    dependencies=json.loads((APP/'DEPENDENCIES.json').read_text(encoding='utf-8'));dependencies['version']='0.9.2'
     (BUILD/'DEPENDENCIES.json').write_text(json.dumps(dependencies,indent=2),encoding='utf-8')
     (BUILD/'LOCAL_CHANGES.patch').write_bytes(subprocess.check_output(['git','-C',str(SOURCE),'diff','--binary']))
     rows.extend([(Path('DEPENDENCIES.json'),BUILD/'DEPENDENCIES.json'),(Path('LOCAL_CHANGES.patch'),BUILD/'LOCAL_CHANGES.patch')])
@@ -92,7 +92,7 @@ def main():
         assert not set(name.parts)&{'voices','logs','results','private-voice','private-samples','__pycache__'}
     tool_source=SOURCE/'distribution/nsis-source.json'
     if not tool_source.is_file():tool_source=TOOLS/'NSIS_SOURCE.json'
-    provenance={'product_version':'0.9.1','installer_tool':json.loads(tool_source.read_text()),
+    provenance={'product_version':'0.9.2','installer_tool':json.loads(tool_source.read_text()),
                 'base_distribution':baseline,
                 'api_keys_or_personal_voices_in_installer':False,'authenticode_signed':False,
                 'files':[{'file':name.as_posix(),'bytes':path.stat().st_size,'sha256':sha(path)} for name,path in rows]}
