@@ -26,6 +26,10 @@ from service_settings import ServiceSettings
 from desktop_ui import DesktopUI
 from text_gateway import normalize_custom_endpoint
 
+# 激活锁（2026-11-03 接入）：license.py 只用标准库，激活码一次性、绑定本机，
+# 每次打开都要联网验证。应用里没有任何服务器密钥（见 app/INTEGRATION.md）。
+from license import check_activation, activate, LicenseError
+
 ROOT=Path(__file__).resolve().parent
 PREVIEW="Hello, it's good to meet you. This is my voice speaking another language."
 
@@ -136,13 +140,48 @@ class App:
         threading.Thread(target=run,daemon=True).start()
     def refresh(self):
         if self.recording or self.active:messagebox.showinfo('设备','先停止当前任务再刷新。');return
-        self.inputs=[x for x in self.audio.devices() if x['available']]
-        self.outputs=[x for x in self.audio.devices(output=True) if x['available']]
-        for widget,rows in ((self.input,self.inputs),(self.output,self.outputs)):
-            values=[str(d['id'])+': '+d['name']+(' [虚拟/回录请核对]' if d['possibly_virtual_or_loopback'] else '') for d in rows]
-            widget['values']=values
-            if values:widget.current(0)
-            else:widget.set('')
+        # Preserve the user's selection by device id, not by index: the
+        # enumeration order can change between scans, and a scan can come
+        # back temporarily empty (a device briefly unavailable, or a
+        # WinMM GetDevCaps failure in native_audio.devices()). The old code
+        # always reset to the first device and blanked both boxes when a
+        # scan returned nothing -- that is the blank-box bug.
+        def _selected_id(widget, rows):
+            try:
+                index = widget.current()
+            except Exception:
+                return None
+            if index is not None and 0 <= index < len(rows):
+                return rows[index].get('id')
+            return None
+        def _apply(widget, prev_rows, prev_id, new_rows):
+            # Returns (rows_to_keep, kept_old_list). When the new scan is
+            # empty but a previous list exists, keep the old values and the
+            # old selection untouched instead of blanking the box.
+            if not new_rows:
+                if prev_rows:
+                    return prev_rows, True
+                widget['values'] = []
+                widget.set('')
+                return [], False
+            values = [str(d['id']) + ': ' + d['name'] + (' [虚拟/回录请核对]' if d['possibly_virtual_or_loopback'] else '') for d in new_rows]
+            widget['values'] = values
+            ids = [d['id'] for d in new_rows]
+            if prev_id is not None and prev_id in ids:
+                widget.current(ids.index(prev_id))
+            else:
+                widget.current(0)
+            return new_rows, False
+        prev_inputs = list(getattr(self, 'inputs', []) or [])
+        prev_outputs = list(getattr(self, 'outputs', []) or [])
+        prev_in_id = _selected_id(self.input, prev_inputs)
+        prev_out_id = _selected_id(self.output, prev_outputs)
+        new_inputs = [x for x in self.audio.devices() if x['available']]
+        new_outputs = [x for x in self.audio.devices(output=True) if x['available']]
+        self.inputs, kept_in = _apply(self.input, prev_inputs, prev_in_id, new_inputs)
+        self.outputs, kept_out = _apply(self.output, prev_outputs, prev_out_id, new_outputs)
+        if (kept_in or kept_out) and hasattr(self, 'status'):
+            self.status.set('设备列表暂时没有返回，已保留你之前选的设备，请点“刷新设备”再试一次。')
     def config(self,need_key=False):
         if self.hardware_failed:raise SpeechError('本次设备出现异常，请先手动静音并退出程序，检查设备后重新启动。')
         idx=self.input.current();out=self.output.current()
@@ -392,8 +431,71 @@ class App:
         self.root.destroy()
 
 
+# ---------------------------------------------------------------- 激活锁
+# 2026-11-03 接入（见 app/INTEGRATION.md）。规则：
+#   有有效许可证且联网验证通过 → 直接进主界面；
+#   没有许可证 / 过期 / 被作废 / 设备不符 → 弹激活窗口；
+#   本机有许可证、只差网络 → 提示后直接退出，
+#     不弹激活窗口（再输一个激活码解决不了断网，
+#     反而会白白烧掉一个一次性码）。
+# 没通过激活检查，主界面根本不出现。
+
+
+def show_activation_dialog(root):
+    """弹激活窗口，让用户输入一次性激活码。
+
+    返回 True：激活成功（许可证已保存），可以进主界面；
+    返回 False：用户点了取消，直接退出。
+    激活失败不退出窗口，让用户能重新输入。
+    """
+    dialog = tk.Toplevel(root)
+    dialog.title("激活 VoiceBridge")
+    dialog.geometry("420x220")
+    dialog.resizable(False, False)
+    tk.Label(dialog, text="请输入激活码激活 VoiceBridge").pack(pady=(16, 4))
+    tk.Label(dialog, text="一个激活码只能用一次，激活后绑定这台电脑。").pack()
+    entry = tk.Entry(dialog, width=40)
+    entry.pack(pady=10)
+    entry.focus_set()
+    status = tk.Label(dialog, text="", fg="red", wraplength=380)
+    status.pack(pady=4)
+    result = {"ok": False}
+
+    def on_activate():
+        try:
+            activate(entry.get().strip())
+            result["ok"] = True
+            dialog.destroy()
+        except LicenseError as e:
+            status.config(text=str(e))
+        except Exception:
+            status.config(text="激活失败，请稍后再试。")
+
+    def on_cancel():
+        dialog.destroy()
+
+    tk.Button(dialog, text="激活", command=on_activate).pack(pady=4)
+    tk.Button(dialog, text="取消", command=on_cancel).pack()
+    dialog.wait_window()
+    return result["ok"]
+
+
 def main():
     root=tk.Tk()
+    # --- 激活检查：主界面出现之前先过锁 ---
+    root.withdraw()  # 先藏起主窗口，等激活通过再显示
+    ok, reason = check_activation()
+    if not ok:
+        if "网络" in reason:
+            # 本机有许可证，只差网络：提示后直接退出。
+            messagebox.showerror("无法打开", reason)
+            root.destroy()
+            return
+        # 没有许可证 / 过期 / 被作废 / 设备不符：弹激活窗口
+        if not show_activation_dialog(root):
+            root.destroy()
+            return  # 用户放弃激活，直接退出，不进主界面
+    root.deiconify()
     try:
         app=App(root)
         if '--session-input' in sys.argv:
