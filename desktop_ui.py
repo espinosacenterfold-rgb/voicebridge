@@ -44,6 +44,14 @@ SUCCESS = '#178A4C'       # live dot only, never a surface
 WARNING = '#B7791F'       # warning text or dot only
 DANGER = '#C2402A'        # error text, dot, or destructive-outline button
 
+# Backwards-compatible names. The pre-Fluent UI (notably voice_setup.py)
+# imports BG, WHITE, MUTED, BLUE and card(); the Fluent tokens renamed
+# them, so keep the old names as aliases instead of editing every caller.
+BG = BG_APP
+WHITE = SURFACE
+MUTED = SECONDARY
+BLUE = ACCENT
+
 FONT = 'Microsoft YaHei UI'   # Chinese UI text
 EN = 'Segoe UI Variable'     # Latin text and tabular numerals
 MONO = 'Consolas'            # run log
@@ -87,6 +95,15 @@ def panel(parent, padding=16):
     return shell, inside
 
 
+def card(parent, padding=16):
+    """Backwards-compatible alias for panel().
+
+    The pre-Fluent UI called this card(); it returns the same
+    (shell, inside) pair.
+    """
+    return panel(parent, padding=padding)
+
+
 def section(parent, title, subtitle=None):
     """A settings section: heading, optional subtitle, then content.
 
@@ -113,6 +130,11 @@ def button(parent, text, command, kind='secondary', small=False):
     Tkinter buttons are square-cornered; Fluent's 4px control radius is
     approximated by the flat relief and 1px border, not faked with arcs.
     """
+    # Pre-Fluent callers passed True/False for primary/secondary.
+    if kind is True:
+        kind = 'primary'
+    elif kind is False:
+        kind = 'secondary'
     try:
         parent_bg = parent.cget('background')
     except tk.TclError:
