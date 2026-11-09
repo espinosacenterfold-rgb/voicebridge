@@ -21,6 +21,8 @@ Design rules, locked in DESIGN.md:
     never a second filled button.
 """
 
+import queue
+import threading
 import tkinter as tk
 from tkinter import ttk, font as tkfont
 from tkinter.scrolledtext import ScrolledText
@@ -487,6 +489,8 @@ class DesktopUI:
         button(row, '试听声音',
                lambda: a.submit('preview', self.preview)).pack(
             side='left', padx=(8, 0))
+        button(row, '删除声音', a.delete_voice).pack(
+            side='left', padx=(8, 0))
         label(body, '声音样本仅保存在这台电脑，不会发送给文字翻译服务。',
               size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
                                                        pady=(16, 0))
@@ -536,12 +540,29 @@ class DesktopUI:
                        '可选择电脑麦克风、耳机或 Windows 可识别的外接音频设备。')
         label(body, '收音设备', size=12, bg=BG_APP).pack(anchor='w',
                                                         pady=(0, 8))
-        a.input = ttk.Combobox(body, state='readonly')
+        # The displayed value is owned by an explicit StringVar: on
+        # Windows a readonly combobox can lose its text when its dropdown
+        # is dismissed by clicking elsewhere, and FocusOut puts it back.
+        a.input_var = tk.StringVar()
+        a.input_var.trace_add(
+            'write', lambda *args: a.on_device_var_changed('input'))
+        a.input = ttk.Combobox(body, state='readonly',
+                               textvariable=a.input_var)
         a.input.pack(fill='x')
+        a.input.bind('<<ComboboxSelected>>',
+                     lambda event: a.note_device('input'))
+        a.input.bind('<FocusOut>', lambda event: a.restore_device('input'))
         label(body, '译音输出', size=12, bg=BG_APP).pack(anchor='w',
                                                         pady=(16, 8))
-        a.output = ttk.Combobox(body, state='readonly')
+        a.output_var = tk.StringVar()
+        a.output_var.trace_add(
+            'write', lambda *args: a.on_device_var_changed('output'))
+        a.output = ttk.Combobox(body, state='readonly',
+                                textvariable=a.output_var)
         a.output.pack(fill='x')
+        a.output.bind('<<ComboboxSelected>>',
+                      lambda event: a.note_device('output'))
+        a.output.bind('<FocusOut>', lambda event: a.restore_device('output'))
         button(body, '刷新设备', a.refresh).pack(anchor='w', pady=(16, 0))
         hairline(page)
         body = section(page, '保持收音清晰')
@@ -578,8 +599,8 @@ class DesktopUI:
             entry = ttk.Entry(form, textvariable=var,
                               show='●' if title == 'API Key' else '')
             entry.grid(row=n, column=1, sticky='ew', pady=8)
-        label(body, '支持 HTTPS 和本机 HTTP 服务。Key 仅用于本次运行，'
-              '不写入配置或日志。',
+        label(body, '支持 HTTPS 和本机 HTTP 服务。Key 会保存在本机配置里，'
+              '下次打开不用再填。',
               size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
                                                        pady=(12, 0))
         row = tk.Frame(body, bg=BG_APP)
@@ -587,7 +608,7 @@ class DesktopUI:
         button(row, '保存设置', a.apply_service, kind='primary').pack(
             side='left')
         button(row, '测试连接', a.test_api).pack(side='left', padx=(8, 0))
-        a.service_note = tk.StringVar(value='地址与模型会保存在本机。')
+        a.service_note = tk.StringVar(value='地址、模型和 Key 都会保存在本机。')
         label(body, textvariable=a.service_note, size=12, color=SECONDARY,
               bg=BG_APP, wraplength=720, justify='left').pack(
             anchor='w', pady=(16, 0))
@@ -595,26 +616,155 @@ class DesktopUI:
         body = section(page, '调用许可')
         row = tk.Frame(body, bg=BG_APP)
         row.pack(fill='x', pady=(16, 0))
-        tk.Checkbutton(row, text='允许调用已配置的 AI 服务', variable=a.allowed,
+        tk.Checkbutton(row, text='允许调用 AI 服务', variable=a.allowed,
                        bg=BG_APP, fg=INK, activebackground=BG_APP,
                        font=(FONT, 12), selectcolor=SURFACE,
                        bd=0).pack(side='left')
-        label(row, '本次调用上限', size=12, bg=BG_APP).pack(
+        label(row, '本次最多调用次数', size=12, bg=BG_APP).pack(
             side='left', padx=(16, 8))
         ttk.Spinbox(row, from_=1, to=10000, textvariable=a.request_limit,
                     width=7).pack(side='left')
         row = tk.Frame(body, bg=BG_APP)
         row.pack(fill='x', pady=(12, 0))
-        label(row, '输出长度字段', size=12, bg=BG_APP).pack(
+        label(row, '长度字段叫法', size=12, bg=BG_APP).pack(
             side='left', padx=(0, 16))
         ttk.Combobox(row, textvariable=a.token_field,
                      values=['max_tokens', 'max_completion_tokens'],
                      state='readonly', width=23).pack(side='left')
+        label(body, '次数用完自动停，防止多扣费；长度字段一般不用改。',
+              size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
+                                                       pady=(12, 0))
         a.api_status = tk.StringVar(value='连接状态：尚未测试')
         label(body, textvariable=a.api_status, size=12, color=SECONDARY,
               bg=BG_APP, wraplength=720, justify='left').pack(
             anchor='w', pady=(16, 0))
         a.service_url.trace_add('write', a.service_address_changed)
+
+        hairline(page)
+        body = section(page, '翻译提示词',
+                       '每次翻译开头那段固定文字；改完不用重启，下一次翻译就用新的。')
+        a.prompt_preview = ScrolledText(body, bg=SURFACE, fg=INK,
+                                        font=(FONT, 12), relief='flat', bd=0,
+                                        highlightthickness=1,
+                                        highlightbackground=BORDER,
+                                        padx=12, pady=10, wrap='word',
+                                        height=6, state='disabled')
+        a.prompt_preview.pack(fill='x', pady=(12, 0))
+        row = tk.Frame(body, bg=BG_APP)
+        row.pack(fill='x', pady=(12, 0))
+        button(row, '修改提示词…', self.open_prompt_editor,
+               kind='primary').pack(side='left')
+        label(body, '改提示词要输一次一码：密码在发码网站上发，'
+              '每改一次要一个新密码。',
+              size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
+                                                       pady=(12, 0))
+        self.refresh_prompt_preview()
+
+    def refresh_prompt_preview(self):
+        a = self.app
+        widget = getattr(a, 'prompt_preview', None)
+        if widget is None:
+            return
+        widget.configure(state='normal')
+        widget.delete('1.0', 'end')
+        widget.insert('1.0', a.current_prompt_text())
+        widget.configure(state='disabled')
+
+    def open_prompt_editor(self):
+        a = self.app
+        win = tk.Toplevel(self.root)
+        win.title('修改翻译提示词')
+        win.geometry('680x600')
+        win.transient(self.root)
+        win.grab_set()
+        label(win, '翻译提示词', size=15, color=INK, bg=BG_APP,
+              bold=True).pack(anchor='w', padx=16, pady=(16, 0))
+        label(win, '改完下一次翻译就用新的。保存和恢复默认都要输一次一码，'
+              '密码在发码网站上发，一个密码只能用一次。',
+              size=12, color=TERTIARY, bg=BG_APP, wraplength=640,
+              justify='left').pack(anchor='w', padx=16, pady=(8, 0))
+        editor = ScrolledText(win, bg=SURFACE, fg=INK, font=(FONT, 12),
+                              relief='flat', bd=0, highlightthickness=1,
+                              highlightbackground=BORDER, padx=12, pady=10,
+                              wrap='word', height=16)
+        editor.pack(fill='both', expand=True, padx=16, pady=(12, 0))
+        editor.insert('1.0', a.current_prompt_text())
+        form = tk.Frame(win, bg=BG_APP)
+        form.pack(fill='x', padx=16, pady=(12, 0))
+        label(form, '提示词修改密码', size=12, bg=BG_APP).pack(
+            side='left', padx=(0, 8))
+        code_var = tk.StringVar()
+        ttk.Entry(form, textvariable=code_var, show='●',
+                  width=32).pack(side='left')
+        status_var = tk.StringVar()
+        label(win, textvariable=status_var, size=12, color=SECONDARY,
+              bg=BG_APP, wraplength=640, justify='left').pack(
+            anchor='w', padx=16, pady=(12, 0))
+        row = tk.Frame(win, bg=BG_APP)
+        row.pack(fill='x', padx=16, pady=(0, 16))
+
+        def run_in_background(work):
+            # 联网验证要跑几秒，放后台线程做；线程只往队列里放结果，
+            # 界面更新全在主线程里轮询队列做（tkinter 的方法不能在后台线程里调）。
+            result_queue = queue.Queue()
+
+            def check_result():
+                if not win.winfo_exists():
+                    return
+                try:
+                    message, ok = result_queue.get_nowait()
+                except queue.Empty:
+                    win.after(100, check_result)
+                    return
+                status_var.set(message)
+                save_btn.configure(state='normal')
+                restore_btn.configure(state='normal')
+                cancel_btn.configure(state='normal')
+                if ok:
+                    code_var.set('')
+                    self.refresh_prompt_preview()
+                    win.after(600, lambda: win.winfo_exists() and win.destroy())
+
+            def run():
+                try:
+                    result_queue.put((work(), True))
+                except Exception as exc:
+                    result_queue.put((str(exc), False))
+
+            save_btn.configure(state='disabled')
+            restore_btn.configure(state='disabled')
+            cancel_btn.configure(state='disabled')
+            status_var.set('正在验证密码……')
+            threading.Thread(target=run, daemon=True).start()
+            win.after(100, check_result)
+
+        def save():
+            text = editor.get('1.0', 'end').strip()
+            code = code_var.get().strip()
+            if not text:
+                status_var.set('提示词不能为空。')
+                return
+            if len(text) > 8000:
+                status_var.set('提示词太长了，请控制在 8000 字以内。')
+                return
+            if not code:
+                status_var.set('请输入提示词修改密码。')
+                return
+            run_in_background(lambda: a.save_custom_prompt(text, code))
+
+        def restore():
+            code = code_var.get().strip()
+            if not code:
+                status_var.set('请输入提示词修改密码。')
+                return
+            run_in_background(lambda: a.restore_default_prompt(code))
+
+        save_btn = button(row, '验证并保存', save, kind='primary')
+        save_btn.pack(side='left')
+        restore_btn = button(row, '恢复默认', restore)
+        restore_btn.pack(side='left', padx=(8, 0))
+        cancel_btn = button(row, '取消', win.destroy)
+        cancel_btn.pack(side='left', padx=(8, 0))
 
     def build_activity(self):
         a = self.app

@@ -18,7 +18,7 @@ from native_audio import NativeAudio,AudioError
 from portable_support import result_directory
 from speech_core import SpeechError,CallBudget,Segmenter,numeric_guard
 from speech_process import Processes
-from text_gateway import load_profile
+from text_gateway import load_profile, prompt_for
 from diagnostics import SessionLog,redact
 from voice_profiles import VoiceStore
 from voice_setup import VoiceSetup
@@ -28,7 +28,7 @@ from text_gateway import normalize_custom_endpoint
 
 # 激活锁（2026-11-03 接入）：license.py 只用标准库，激活码一次性、绑定本机，
 # 每次打开都要联网验证。应用里没有任何服务器密钥（见 app/INTEGRATION.md）。
-from license import check_activation, activate, LicenseError
+from license import check_activation, activate, LicenseError, verify_prompt_code, prompt_path, license_dir
 from updater import start_update_check
 
 ROOT=Path(__file__).resolve().parent
@@ -44,9 +44,12 @@ class App:
         self.stop=threading.Event();self.record_stop=threading.Event();self.epoch=0;self.recording=False;self.active=0
         self.capture_thread=None;self.manual_busy=threading.Event();self.budget=CallBudget(300);self.metrics=[];self.closed=False;self.automatic=False
         self.hardware_failed=False
+        self._input_id=None;self._output_id=None;self._restoring_device=False
         self.service_store=ServiceSettings()
         self.profile_path=self.service_store.current_path(ROOT/'profiles/sensenova.json');self.profile=load_profile(self.profile_path)
         self.ui=DesktopUI(self,PREVIEW)
+        if getattr(self.profile,'api_key',''):
+            self.key.set(self.profile.api_key);self.ui.service_summary.set('AI 已配置')
         root.bind('<F8>',lambda e:self.halt());root.protocol('WM_DELETE_WINDOW',self.close)
         self.refresh();self.reload_voices();self.write_log('startup',message='声桥已就绪。',model=self.profile.model)
         threading.Thread(target=self.worker,daemon=True).start();threading.Thread(target=self.synthesis_worker,daemon=True).start();threading.Thread(target=self.playback_worker,daemon=True).start();root.after(60,self.poll)
@@ -61,9 +64,9 @@ class App:
             base,_=normalize_custom_endpoint(self.service_url.get())
             same=base==self.profile.base_url and self.service_model.get().strip()==self.profile.model
             options=self.profile.options if same else {}
-            self.profile=self.service_store.save(self.service_name.get(),base,self.service_model.get(),self.token_field.get(),options,allow_usage=self.allowed.get())
+            self.profile=self.service_store.save(self.service_name.get(),base,self.service_model.get(),self.token_field.get(),options,allow_usage=self.allowed.get(),api_key=self.key.get().strip())
             self.profile_path=self.service_store.path;self.processes.cancel()
-            self.service_note.set('设置已保存。Key 仅用于本次运行。')
+            self.service_note.set('设置已保存。Key 已保存在本机，下次打开不用再填。')
             self.ui.service_summary.set('AI 已配置' if self.key.get().strip() or self.profile.allow_empty_key else 'AI 待填写 Key')
             self.write_log('service_configured',message='已更新 AI 服务设置。',model=self.profile.model)
             return True
@@ -93,10 +96,25 @@ class App:
         if self.setup_window and self.setup_window.window.winfo_exists():self.setup_window.window.lift();return
         self.setup_window=VoiceSetup(self)
 
+    def delete_voice(self):
+        if self.recording or self.active or self.manual_busy.is_set():messagebox.showinfo('请先停止','请先停止传译或试听，再删除声音档案。');return
+        selected=self.voice_store.selected()
+        if selected is None:
+            if not self.employee_voices:messagebox.showinfo('没有声音档案','还没有创建声音档案，无需删除。');return
+            index=self.voice_combo.current()
+            if index<0:messagebox.showinfo('没有选中','请先在下拉框里选一个要删除的声音档案。');return
+            selected=self.employee_voices[index]
+        if not messagebox.askyesno('删除声音档案',f"确定删除「{selected['name']}」吗？\n删除后这个声音就用不了了，无法恢复。"):return
+        try:name=self.voice_store.delete(selected['id'])
+        except (ValueError,OSError) as exc:messagebox.showinfo('删除失败',str(exc));return
+        self.reload_voices()
+        self.write_log('voice_deleted',message=f'已删除声音档案「{name}」。')
+        messagebox.showinfo('已删除',f'「{name}」已删除。')
+
     def write_log(self,event,**fields):
         row=self.session_log.add(event,**fields)
         labels={'startup':'启动','status':'处理进度','api_send':'API 发出请求','api_wait':'API 等待','api_success':'API 成功',
-                'api_error':'API 错误','api_timeout':'API 超时','fatal':'已停止','voice_saved':'音色已建立','voice_selected':'音色切换',
+                'api_error':'API 错误','api_timeout':'API 超时','fatal':'已停止','voice_saved':'音色已建立','voice_selected':'音色切换','voice_deleted':'音色已删除',
                 'asr_done':'识别完成','asr_wait':'本地识别中','tts_begin':'开始合成','tts_wait':'本地合成中','tts_done':'合成完成',
                 'model_wait':'准备本地模型','stream_buffering':'等待首段译音','first_audio':'首段译音开始播放','play_begin':'开始播放','play_done':'播放完成'}
         parts=[f"[{row['time'][11:19]}] {labels.get(event,event)}"]
@@ -141,6 +159,36 @@ class App:
             except (SpeechError,OSError,ValueError) as exc:self.events.put((epoch,'status',str(exc)))
             finally:self.events.put((epoch,'done',None))
         threading.Thread(target=run,daemon=True).start()
+    def current_prompt_text(self):
+        # 当前生效的提示词：用户改过就用改过的，没改过就用程序自带的。
+        try:
+            return prompt_for('host')
+        except Exception:
+            return ''
+
+    def save_custom_prompt(self, text, code):
+        # 改提示词要先验证一次一码：密码不对、已用过、过期了，这里就报错，
+        # 不保存。验证成功的同时密码就作废了，所以一定要验证通过后再写文件。
+        text = (text or '').strip()
+        if not text:
+            raise SpeechError('提示词不能为空。')
+        if len(text) > 8000:
+            raise SpeechError('提示词太长了，请控制在 8000 字以内。')
+        verify_prompt_code(code)
+        os.makedirs(license_dir(), exist_ok=True)
+        with open(prompt_path(), 'w', encoding='utf-8') as f:
+            f.write(text)
+        return '提示词已保存，下一次翻译就用新的。'
+
+    def restore_default_prompt(self, code):
+        # 恢复默认也要验证一次一码：验证通过才删掉自定义提示词。
+        verify_prompt_code(code)
+        try:
+            os.remove(prompt_path())
+        except FileNotFoundError:
+            pass
+        return '已恢复默认提示词，下一次翻译就用默认的。'
+
     def refresh(self):
         if self.recording or self.active:messagebox.showinfo('设备','先停止当前任务再刷新。');return
         # Preserve the user's selection by device id, not by index: the
@@ -157,7 +205,7 @@ class App:
             if index is not None and 0 <= index < len(rows):
                 return rows[index].get('id')
             return None
-        def _apply(widget, prev_rows, prev_id, new_rows):
+        def _apply(widget, var, which, prev_rows, prev_id, new_rows):
             # Returns (rows_to_keep, kept_old_list). When the new scan is
             # empty but a previous list exists, keep the old values and the
             # old selection untouched instead of blanking the box.
@@ -165,15 +213,21 @@ class App:
                 if prev_rows:
                     return prev_rows, True
                 widget['values'] = []
-                widget.set('')
+                var.set('')
                 return [], False
-            values = [str(d['id']) + ': ' + d['name'] + (' [虚拟/回录请核对]' if d['possibly_virtual_or_loopback'] else '') for d in new_rows]
+            values = [self._device_label(d) for d in new_rows]
             widget['values'] = values
             ids = [d['id'] for d in new_rows]
             if prev_id is not None and prev_id in ids:
-                widget.current(ids.index(prev_id))
+                index = ids.index(prev_id)
             else:
-                widget.current(0)
+                index = 0
+            widget.current(index)
+            var.set(values[index])
+            if which == 'input':
+                self._input_id = new_rows[index].get('id')
+            else:
+                self._output_id = new_rows[index].get('id')
             return new_rows, False
         prev_inputs = list(getattr(self, 'inputs', []) or [])
         prev_outputs = list(getattr(self, 'outputs', []) or [])
@@ -181,11 +235,68 @@ class App:
         prev_out_id = _selected_id(self.output, prev_outputs)
         new_inputs = [x for x in self.audio.devices() if x['available']]
         new_outputs = [x for x in self.audio.devices(output=True) if x['available']]
-        self.inputs, kept_in = _apply(self.input, prev_inputs, prev_in_id, new_inputs)
-        self.outputs, kept_out = _apply(self.output, prev_outputs, prev_out_id, new_outputs)
+        self.inputs, kept_in = _apply(self.input, self.input_var, 'input', prev_inputs, prev_in_id, new_inputs)
+        self.outputs, kept_out = _apply(self.output, self.output_var, 'output', prev_outputs, prev_out_id, new_outputs)
         if (kept_in or kept_out) and hasattr(self, 'status'):
             self.status.set('设备列表暂时没有返回，已保留你之前选的设备，请点“刷新设备”再试一次。')
+    def _device_label(self, device):
+        return str(device['id']) + ': ' + device['name'] + (' [虚拟/回录请核对]' if device.get('possibly_virtual_or_loopback') else '')
+
+    def note_device(self, which):
+        # Remember the device the user just picked, so a later FocusOut
+        # can put the name back if Windows blanked the box.
+        widget = self.input if which == 'input' else self.output
+        var = self.input_var if which == 'input' else self.output_var
+        rows = self.inputs if which == 'input' else self.outputs
+        try:
+            index = widget.current()
+        except Exception:
+            index = -1
+        if 0 <= index < len(rows or []):
+            if which == 'input':
+                self._input_id = rows[index].get('id')
+            else:
+                self._output_id = rows[index].get('id')
+            var.set(widget['values'][index])
+
+    def restore_device(self, which):
+        # Windows can blank a readonly combobox when its dropdown is
+        # dismissed by clicking elsewhere. If the box went blank but a
+        # device was chosen, put its name back.
+        widget = self.input if which == 'input' else self.output
+        var = self.input_var if which == 'input' else self.output_var
+        rows = self.inputs if which == 'input' else self.outputs
+        if var.get():
+            return
+        device_id = self._input_id if which == 'input' else self._output_id
+        for index, device in enumerate(rows or []):
+            if device.get('id') == device_id:
+                var.set(self._device_label(device))
+                widget.current(index)
+                return
+        if rows:
+            var.set(self._device_label(rows[0]))
+            widget.current(0)
+
+    def on_device_var_changed(self, which):
+        # The StringVar owns the displayed value. If Windows blanked it
+        # when the dropdown was dismissed, put the chosen device's name
+        # back right away. The guard stops the restore itself from
+        # re-entering this trace. This does not depend on focus moving,
+        # so it also covers clicks on blank areas that take no focus.
+        if getattr(self, '_restoring_device', False):
+            return
+        var = self.input_var if which == 'input' else self.output_var
+        if var.get():
+            return
+        self._restoring_device = True
+        try:
+            self.restore_device(which)
+        finally:
+            self._restoring_device = False
+
     def config(self,need_key=False):
+        self.restore_device('input');self.restore_device('output')
         if self.hardware_failed:raise SpeechError('本次设备出现异常，请先手动静音并退出程序，检查设备后重新启动。')
         idx=self.input.current();out=self.output.current()
         if idx<0 or out<0:raise SpeechError('请选择可用麦克风和英语播放设备。')

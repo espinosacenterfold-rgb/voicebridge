@@ -1,4 +1,4 @@
-"""Per-user AI configuration. Credentials are deliberately never persisted."""
+"""Per-user AI configuration. The API key is kept in the local config file on this computer."""
 import json,os,tempfile
 from pathlib import Path
 from diagnostics import data_directory
@@ -15,8 +15,8 @@ class ServiceSettings:
             except (ValueError,KeyError,TypeError,OSError):pass
         return Path(default)
 
-    def save(self,name,base_url,model,token_field='max_tokens',options=None,allow_usage=False):
-        data=custom_profile_data(name,base_url,model,token_field,options,allow_usage=allow_usage)
+    def save(self,name,base_url,model,token_field='max_tokens',options=None,allow_usage=False,api_key=''):
+        data=custom_profile_data(name,base_url,model,token_field,options,allow_usage=allow_usage,api_key=api_key)
         self.path.parent.mkdir(parents=True,exist_ok=True)
         handle,temporary=tempfile.mkstemp(prefix='.ai-service-',suffix='.json',dir=self.path.parent)
         try:

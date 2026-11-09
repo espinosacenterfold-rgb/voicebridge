@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from diagnostics import redact
+from license import prompt_path
 
 ROOT = Path(__file__).resolve().parent
 KNOWN_KEY_HOSTS = {'SENSENOVA_API_KEY': {'token.sensenova.cn'},
@@ -52,6 +53,7 @@ class Profile:
     options: dict
     allow_empty_key: bool = False
     allow_usage: bool = False
+    api_key: str = ''
 
 
 def normalize_custom_endpoint(value):
@@ -73,14 +75,18 @@ def normalize_custom_endpoint(value):
     return urllib.parse.urlunsplit((url.scheme,url.netloc,path,'','')),loopback
 
 
-def custom_profile_data(name,base_url,model,token_field='max_tokens',options=None,allow_usage=False):
+def custom_profile_data(name,base_url,model,token_field='max_tokens',options=None,allow_usage=False,api_key=''):
     base,local=normalize_custom_endpoint(base_url)
     if not isinstance(model,str) or not model.strip() or len(model)>160:raise ValueError('请填写有效的模型名称。')
     if token_field not in ('max_tokens','max_completion_tokens'):raise ValueError('输出长度字段不正确。')
-    return {'name':name.strip() or '自定义 AI 服务','base_url':base,'model':model.strip(),
+    key=str(api_key or '').strip()
+    if key and ('\n' in key or '\r' in key):raise ValueError('密钥格式异常。')
+    data={'name':name.strip() or '自定义 AI 服务','base_url':base,'model':model.strip(),
             'api_key_env':'TKTRANSLATOR_CUSTOM_API_KEY','credential_hosts':[urllib.parse.urlsplit(base).hostname],
             'max_output_tokens':512,'token_limit_field':token_field,'request_options':options or {},
             'custom_endpoint':True,'allow_empty_key':local,'allow_usage':bool(allow_usage)}
+    if key:data['api_key']=key
+    return data
 
 
 def load_profile(path=None):
@@ -114,13 +120,24 @@ def load_profile(path=None):
     options = d.get('request_options', {})
     if not isinstance(options, dict) or set(options) - {'reasoning_effort', 'thinking', 'temperature', 'top_p'}:
         raise ValueError('只允许显式推理/采样选项；不接受 tools、地址或鉴权覆盖。')
+    stored_key = d.get('api_key', '')
+    if not isinstance(stored_key, str) or '\n' in stored_key or '\r' in stored_key:
+        raise ValueError('密钥格式异常。')
     return Profile(d.get('name', model), base if custom else d['base_url'].rstrip('/'), model,
                    key_env, count, field, options,custom and local and d.get('allow_empty_key') is True,
-                   d.get('allow_usage') is True)
+                   d.get('allow_usage') is True, api_key=stored_key)
 
 
 def prompt_for(mode):
     if mode == 'host':
+        # 用户改过提示词就用改过的（存在 %APPDATA%\VoiceBridge\prompt.txt）；
+        # 没改过就用程序自带的 translation_prompt.txt。每次调用都重读，
+        # 所以改完不用重启，下一次翻译就用新的。
+        override = Path(prompt_path())
+        if override.is_file():
+            text = override.read_text(encoding='utf-8-sig').strip()
+            if text:
+                return text
         return (ROOT/'translation_prompt.txt').read_text(encoding='utf-8-sig')
     if mode == 'comment':
         from comment_panel import COMMENT_PROMPT
@@ -142,7 +159,7 @@ def request_translation(text, profile, mode='comment', allow_usage=False, opener
     if not allow_usage:
         raise ValueError('网络调用关闭；只有明确允许消耗 API 用量后才可启用。')
     body = payload_for(text, profile, mode)
-    key = os.environ.get(profile.api_key_env, '')
+    key = os.environ.get(profile.api_key_env, '') or profile.api_key
     if not key and not profile.allow_empty_key:
         raise ValueError(f'缺少 {profile.api_key_env}；请在自己的设备或安全配置中填写，不要发送到聊天。')
     if '\n' in key or '\r' in key:

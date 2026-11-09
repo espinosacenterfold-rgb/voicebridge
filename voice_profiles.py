@@ -48,6 +48,23 @@ class VoiceStore:
         self.state.write_text(json.dumps({'id':ident}),encoding='utf-8')
         return selected
 
+    def delete(self,ident):
+        # 删除一个声音档案（整个文件夹，含 reference.wav 和 voice.json）。
+        # 如果删的是当前选中的，就改选剩下的第一个；一个不剩就清除选中。
+        target=next((row for row in self.profiles() if row['id']==ident),None)
+        if target is None:raise ValueError('音色不存在，请重新选择。')
+        folder=Path(target['directory'])
+        if folder.resolve().parent!=self.root.resolve() or not folder.is_dir():
+            raise ValueError('音色不存在，请重新选择。')
+        try:was_selected=json.loads(self.state.read_text(encoding='utf-8'))['id']==ident
+        except (OSError,ValueError,KeyError):was_selected=False
+        shutil.rmtree(folder)
+        if was_selected:
+            remaining=self.profiles()
+            if remaining:self.select(remaining[0]['id'])
+            elif self.state.exists():self.state.unlink()
+        return target['name']
+
     def create(self,name,pcm,reference_text,rate=16000):
         name=name.strip();reference_text=reference_text.strip()
         if not name or len(name)>60:raise ValueError('请填写 1–60 字的声音名称。')

@@ -43,6 +43,7 @@ LICENSE_API_URL = "https://voicebridge-license.espinosacenterfold.workers.dev"
 # 配置，否则会和已定规则冲突。
 
 _LICENSE_FILE = "license.dat"
+_PROMPT_FILE = "prompt.txt"  # 自定义翻译提示词（用户改过才有，没有就用程序自带的）
 
 
 class LicenseError(Exception):
@@ -100,6 +101,11 @@ def license_dir():
 
 def license_path():
     return os.path.join(license_dir(), _LICENSE_FILE)
+
+
+def prompt_path():
+    """自定义翻译提示词的存放位置（和许可证同一个目录）。"""
+    return os.path.join(license_dir(), _PROMPT_FILE)
 
 
 def _local_key(dev_id):
@@ -211,8 +217,13 @@ def verify_cached_license():
 
 # ---------------------------------------------------------------- 联网
 
-def _post(api_url, path, payload, timeout=15):
-    """调 Worker 接口。网络问题和服务器错误都转成中文 LicenseError。"""
+def _post(api_url, path, payload, timeout=15, error_messages=None,
+          error_default=None):
+    """调 Worker 接口。网络问题和服务器错误都转成中文 LicenseError。
+
+    error_messages / error_default 只在调提示词密码接口时传，用来换一套
+    提示词密码的中文报错；不传就还是激活码那套，行为不变。
+    """
     url = api_url.rstrip("/") + path
     req = urllib.request.Request(
         url,
@@ -231,13 +242,15 @@ def _post(api_url, path, payload, timeout=15):
             body = json.loads(e.read().decode("utf-8"))
         except Exception:
             body = {}
-        raise LicenseError(_server_error_message(body.get("error", ""), e.code))
+        raise LicenseError(_server_error_message(
+            body.get("error", ""), e.code, error_messages,
+            error_default or "激活失败，请稍后再试。"))
     except (urllib.error.URLError, TimeoutError, OSError):
         raise LicenseError("请连接网络后再尝试。如果无法解决请联系管理员。")
     except LicenseError:
         raise
     except Exception:
-        raise LicenseError("激活服务器返回异常，请稍后再试。")
+        raise LicenseError(error_default or "激活服务器返回异常，请稍后再试。")
 
 
 _ERROR_MESSAGES = {
@@ -251,10 +264,44 @@ _ERROR_MESSAGES = {
 }
 
 
-def _server_error_message(error, status=None):
+def _server_error_message(error, status=None, messages=None,
+                          default="激活失败，请稍后再试。"):
     if status == 429:
         return "尝试次数太多，请一小时后再试。"
-    return _ERROR_MESSAGES.get(error, "激活失败，请稍后再试。")
+    return (messages or _ERROR_MESSAGES).get(error, default)
+
+
+# 提示词修改密码的中文报错（和激活码同一套错误码，换一套说法）。
+_PROMPT_ERROR_MESSAGES = {
+    "invalid": "密码无效，请检查是否输错。",
+    "already_used": "这个密码已经用过一次，不能重复使用。",
+    "expired": "这个密码已过期，请重新发放。",
+    "revoked": "这个密码已被作废，请联系管理员。",
+    "rate_limited": "尝试次数太多，请一小时后再试。",
+    "bad_request": "密码或设备信息不正确。",
+    "server_error": "服务器出了点问题，请稍后再试。",
+}
+
+
+def verify_prompt_code(code, dev_id=None, api_url=LICENSE_API_URL):
+    """验证一次提示词修改密码。成功返回 True（密码即刻作废），失败抛 LicenseError。
+
+    和激活码同一套规则：密码只能用一次、绑定本机、24 小时过期、联网验证。
+    这个接口不发许可证令牌，只回答“这个密码能不能用”。
+    """
+    dev_id = dev_id or device_id()
+    clean = normalize_code(code)
+    if not clean:
+        raise LicenseError("请输入提示词修改密码。")
+    result = _post(api_url, "/verify-prompt-code",
+                   {"code": clean, "device_id": dev_id},
+                   error_messages=_PROMPT_ERROR_MESSAGES,
+                   error_default="验证失败，请稍后再试。")
+    if not result.get("ok"):
+        raise LicenseError(_server_error_message(
+            result.get("error", ""), messages=_PROMPT_ERROR_MESSAGES,
+            default="验证失败，请稍后再试。"))
+    return True
 
 
 def normalize_code(code):
