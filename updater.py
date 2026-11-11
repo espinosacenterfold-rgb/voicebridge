@@ -40,7 +40,7 @@ import urllib.error
 import urllib.request
 
 # 当前版本：发新版时改这里（打包前和清单里的 latest_version 保持一致）。
-CURRENT_VERSION = "0.9.2"
+CURRENT_VERSION = "0.9.3"
 
 # 版本清单接口：复用已部署的激活 Worker（见 DESIGN.md 第 2 节）。
 # GET {UPDATE_API_URL}/version -> {"latest_version", "download_url",

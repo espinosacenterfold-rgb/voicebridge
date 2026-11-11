@@ -110,12 +110,12 @@ class Processes:
         if error:raise error[0]
         return result[0]
 
-    def translate(self,text,profile_path,key,key_env,stop,on_status=None):
+    def translate(self,text,profile_path,key,key_env,stop,on_status=None,target_lang='English'):
         if stop.is_set():raise SpeechError('任务已取消。')
         with self.lock:
             if stop.is_set():raise SpeechError('任务已取消。')
             p=self.launch('speech_http.py',key_env);self.http=p
-        payload=json.dumps({'profile':str(profile_path),'text':text,'key':key,'allow_usage':True},ensure_ascii=True).encode()+b'\n'
+        payload=json.dumps({'profile':str(profile_path),'text':text,'key':key,'allow_usage':True,'target_lang':target_lang or 'English'},ensure_ascii=True).encode()+b'\n'
         if on_status:on_status({'event':'api_send','timeout_s':12})
         try:
             # I/O/DNS stalls are bounded by this parent deadline, in addition to HTTP I/O timeout.
@@ -139,7 +139,7 @@ class Processes:
                 if self.http is p:self.http=None
             if p.poll() is None:p.kill()
 
-    def translate_persistent(self,text,profile_path,key,key_env,stop,on_status=None):
+    def translate_persistent(self,text,profile_path,key,key_env,stop,on_status=None,target_lang='English'):
         with self.http_lock:
             if stop.is_set():raise SpeechError('任务已取消。')
             started=time.monotonic()
@@ -150,7 +150,7 @@ class Processes:
                 if new and not self._readline(p,5,stop).get('ready'):raise SpeechError('API 进程初始化失败。')
                 if stop.is_set():raise SpeechError('已取消。')
                 if on_status:on_status({'event':'api_send','timeout_s':12})
-                payload=json.dumps({'profile':str(profile_path),'text':text,'key':key,'allow_usage':True},ensure_ascii=True).encode()+b'\n'
+                payload=json.dumps({'profile':str(profile_path),'text':text,'key':key,'allow_usage':True,'target_lang':target_lang or 'English'},ensure_ascii=True).encode()+b'\n'
                 p.stdin.write(payload);p.stdin.flush();payload=None
                 def progress(value):
                     if on_status:on_status({'event':'api_wait','elapsed_s':round(time.monotonic()-started,1),'timeout_s':12})

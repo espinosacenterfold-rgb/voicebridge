@@ -1,6 +1,6 @@
 """VoiceBridge desktop visual system.
 
-Fluent 2 / Windows-native redesign (VoiceBridge 0.9.2).
+Fluent 2 / Windows-native redesign (VoiceBridge 0.9.3).
 
 Presentation only. This module owns layout, type, colour and spacing; it
 must not change translation, ASR, TTS, audio, API, logging or budget logic,
@@ -60,6 +60,14 @@ MONO = 'Consolas'            # run log
 
 SIDEBAR_WIDTH = 232
 NAV_ROW_GAP = 4
+
+# 目标译文语言：（界面显示名，传给提示词的英文名）。
+# 提示词里把 English 换成英文名，模型就翻成那门语言。
+TARGET_LANGS = [('英语', 'English'), ('德语', 'German'),
+                ('法语', 'French'), ('西班牙语', 'Spanish'),
+                ('意大利语', 'Italian'), ('荷兰语', 'Dutch'),
+                ('葡萄牙语', 'Portuguese'), ('波兰语', 'Polish')]
+TARGET_LANG_MAP = dict(TARGET_LANGS)
 
 
 def label(parent, text='', size=12, color=INK, bg=SURFACE, bold=False,
@@ -179,6 +187,7 @@ class DesktopUI:
         self.nav_bar = {}
         self.hosts = {}
         self.scroll_pages = {}
+        self._pane_titles = {}
         root = self.root
         root.title('声桥 · 实时语音翻译')
         root.configure(bg=BG_APP)
@@ -245,7 +254,7 @@ class DesktopUI:
                 side='left', padx=(0, 8))
         label(brand, '声桥', size=14, color=INK, bg=BG_SIDEBAR,
               bold=True).pack(side='left')
-        label(brand, '0.9.2', size=11, color=TERTIARY, bg=BG_SIDEBAR,
+        label(brand, '0.9.3', size=11, color=TERTIARY, bg=BG_SIDEBAR,
               font=EN).pack(side='left', padx=(8, 0))
         for key, text in [('workspace', '实时翻译'), ('voices', '声音档案'),
                           ('devices', '音频设备'), ('service', 'AI 服务'),
@@ -358,8 +367,9 @@ class DesktopUI:
         shell.grid(row=0, column=0, sticky='ew', pady=(0, 16))
         row = tk.Frame(body, bg=SURFACE)
         row.pack(fill='x')
-        label(row, '中文  →  English', size=12, color=SECONDARY,
-              bold=True).pack(side='left')
+        self.lang_direction = tk.StringVar(value='中文  →  英语')
+        label(row, textvariable=self.lang_direction, size=12,
+              color=SECONDARY, bold=True).pack(side='left')
         self.voice_summary = tk.StringVar(value='尚未创建声音')
         label(row, textvariable=self.voice_summary, size=12,
               color=TERTIARY).pack(side='right')
@@ -374,6 +384,18 @@ class DesktopUI:
         a.continuous_button.pack(side='left')
         button(row, '停止', a.halt, kind='danger').pack(
             side='left', padx=(8, 0))
+        a.pause_button = button(row, '暂停', a.toggle_pause)
+        a.pause_button.pack(side='left', padx=(8, 0))
+        label(row, '目标语言', size=12, color=SECONDARY).pack(
+            side='left', padx=(16, 0))
+        a.target_lang_display = tk.StringVar(value='英语')
+        a.target_lang = tk.StringVar(value='English')
+        lang_combo = ttk.Combobox(row, textvariable=a.target_lang_display,
+                                  values=[d for d, _ in TARGET_LANGS],
+                                  state='readonly', width=10)
+        lang_combo.pack(side='left', padx=(8, 0))
+        lang_combo.bind('<<ComboboxSelected>>',
+                        self._on_target_lang_changed)
         button(row, '试听我的声音',
                lambda: a.submit('preview', self.preview)).pack(
             side='left', padx=(8, 0))
@@ -427,8 +449,10 @@ class DesktopUI:
                    padx=(0, 8) if key == 'zh' else (8, 0))
         header = tk.Frame(body, bg=SURFACE)
         header.pack(fill='x')
-        label(header, title, size=12, color=SECONDARY, bold=True).pack(
-            side='left')
+        title_label = label(header, title, size=12, color=SECONDARY,
+                            bold=True)
+        title_label.pack(side='left')
+        self._pane_titles[key] = title_label
         dot = label(header, '●', size=8, color=TERTIARY, font=EN)
         dot.pack(side='left', padx=(8, 0))
         state = tk.StringVar(value='待收音' if key == 'zh' else '待翻译')
@@ -471,6 +495,17 @@ class DesktopUI:
         else:
             self.en_dot, self.en_state, self.en_meta = dot, state, meta
         return text
+
+    def _on_target_lang_changed(self, event=None):
+        # 目标语言下拉框改了：同步英文名（给提示词用）、方向文案、
+        # 译文窗标题。直播翻译和手动打字翻译都走同一个选择。
+        display = self.app.target_lang_display.get()
+        english = TARGET_LANG_MAP.get(display, 'English')
+        self.app.target_lang.set(english)
+        self.lang_direction.set('中文  →  ' + display)
+        title_label = self._pane_titles.get('en')
+        if title_label is not None:
+            title_label.configure(text=display + '译文')
 
     def build_voices(self):
         a = self.app
@@ -613,28 +648,31 @@ class DesktopUI:
               bg=BG_APP, wraplength=720, justify='left').pack(
             anchor='w', pady=(16, 0))
         hairline(page)
-        body = section(page, '调用许可')
+        body = section(page, 'AI 翻译开关')
         row = tk.Frame(body, bg=BG_APP)
         row.pack(fill='x', pady=(16, 0))
-        tk.Checkbutton(row, text='允许调用 AI 服务', variable=a.allowed,
+        tk.Checkbutton(row, text='允许用 AI 翻译', variable=a.allowed,
                        bg=BG_APP, fg=INK, activebackground=BG_APP,
                        font=(FONT, 12), selectcolor=SURFACE,
                        bd=0).pack(side='left')
-        label(row, '本次最多调用次数', size=12, bg=BG_APP).pack(
+        label(row, '这次最多翻多少句', size=12, bg=BG_APP).pack(
             side='left', padx=(16, 8))
         ttk.Spinbox(row, from_=1, to=10000, textvariable=a.request_limit,
                     width=7).pack(side='left')
         row = tk.Frame(body, bg=BG_APP)
         row.pack(fill='x', pady=(12, 0))
-        label(row, '长度字段叫法', size=12, bg=BG_APP).pack(
+        label(row, '回答长度的叫法', size=12, bg=BG_APP).pack(
             side='left', padx=(0, 16))
         ttk.Combobox(row, textvariable=a.token_field,
                      values=['max_tokens', 'max_completion_tokens'],
                      state='readonly', width=23).pack(side='left')
-        label(body, '次数用完自动停，防止多扣费；长度字段一般不用改。',
+        label(body, '翻够上面那个数就自动停，不会多花钱。',
               size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
                                                        pady=(12, 0))
-        a.api_status = tk.StringVar(value='连接状态：尚未测试')
+        label(body, '长度那项是不同 AI 的叫法不一样，你用 DeepSeek 就选 max_tokens，一般不用动。',
+              size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
+                                                       pady=(4, 0))
+        a.api_status = tk.StringVar(value='连接状态：还没测过')
         label(body, textvariable=a.api_status, size=12, color=SECONDARY,
               bg=BG_APP, wraplength=720, justify='left').pack(
             anchor='w', pady=(16, 0))
@@ -654,10 +692,6 @@ class DesktopUI:
         row.pack(fill='x', pady=(12, 0))
         button(row, '修改提示词…', self.open_prompt_editor,
                kind='primary').pack(side='left')
-        label(body, '改提示词要输一次一码：密码在发码网站上发，'
-              '每改一次要一个新密码。',
-              size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
-                                                       pady=(12, 0))
         self.refresh_prompt_preview()
 
     def refresh_prompt_preview(self):
@@ -779,15 +813,17 @@ class DesktopUI:
                small=True).pack(side='right')
         button(row, '导出记录', a.export_log, small=True).pack(
             side='right', padx=(0, 8))
-        label(page, '自动保存处理阶段、接口反馈和耗时；'
-              '不记录 Key、录音或翻译正文。',
+        label(page, '处理阶段、接口反馈和耗时记在进度与反馈；'
+              '翻译内容单独记在翻译内容页；不记录 Key 或录音。',
               size=12, color=TERTIARY, bg=BG_APP).pack(anchor='w',
                                                        pady=(8, 16))
         tabs = ttk.Notebook(page)
         tabs.pack(fill='both', expand=True)
         logtab = tk.Frame(tabs, bg=SURFACE)
+        transttab = tk.Frame(tabs, bg=SURFACE)
         debug = tk.Frame(tabs, bg=SURFACE)
         tabs.add(logtab, text='进度与反馈')
+        tabs.add(transttab, text='翻译内容')
         tabs.add(debug, text='文字与单句工具')
         log_shell = tk.Frame(logtab, bg=SURFACE,
                              highlightbackground=BORDER, highlightthickness=1)
@@ -798,6 +834,18 @@ class DesktopUI:
                              padx=16, pady=12, wrap='word', state='disabled',
                              height=16)
         a.log.pack(fill='both', expand=True)
+        trans_shell = tk.Frame(transttab, bg=SURFACE,
+                               highlightbackground=BORDER,
+                               highlightthickness=1)
+        trans_shell.pack(fill='both', expand=True)
+        a.translation_log = ScrolledText(trans_shell, bg=SURFACE, fg=INK,
+                                         insertbackground=ACCENT,
+                                         font=(MONO, 12),
+                                         relief='flat', bd=0,
+                                         highlightthickness=0,
+                                         padx=16, pady=12, wrap='word',
+                                         state='disabled', height=16)
+        a.translation_log.pack(fill='both', expand=True)
         label(debug, '使用实时翻译页的原文或译文进行单独测试。', size=14,
               color=SECONDARY).pack(anchor='w', padx=16, pady=(16, 0))
         a.record_button = button(debug, '录制一段语音', a.record,

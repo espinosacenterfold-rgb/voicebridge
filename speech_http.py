@@ -18,7 +18,7 @@ def main():
             if len(raw)>32768:raise ValueError('Input too large')
             data=json.loads(raw);profile=load_profile(data['profile']);key_env=profile.api_key_env
             os.environ[key_env]=data.pop('key')
-            result=request_translation(data['text'],profile,mode='host',allow_usage=data.get('allow_usage') is True,opener=send)
+            result=request_translation(data['text'],profile,mode='host',allow_usage=data.get('allow_usage') is True,opener=send,target_lang=data.get('target_lang') or 'English')
             print(json.dumps({'result':result},ensure_ascii=True),flush=True)
         except GatewayError as exc:
             print(json.dumps({'error':str(exc),'diagnostic':exc.diagnostic},ensure_ascii=True),flush=True);failed=True

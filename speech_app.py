@@ -41,7 +41,7 @@ class App:
         self.session_log=SessionLog();self.voice_store=VoiceStore();self.voice_store.import_legacy(ROOT/'private-voice');self.setup_window=None
         self.audio=NativeAudio();self.processes=Processes(ROOT);self.voice_processes=Processes(ROOT)
         self.events=queue.Queue();self.jobs=queue.Queue(maxsize=1);self.tts_jobs=queue.Queue(maxsize=1);self.audio_jobs=queue.Queue(maxsize=1)
-        self.stop=threading.Event();self.record_stop=threading.Event();self.epoch=0;self.recording=False;self.active=0
+        self.stop=threading.Event();self.record_stop=threading.Event();self.paused=threading.Event();self.epoch=0;self.recording=False;self.active=0
         self.capture_thread=None;self.manual_busy=threading.Event();self.budget=CallBudget(300);self.metrics=[];self.closed=False;self.automatic=False
         self.hardware_failed=False
         self._input_id=None;self._output_id=None;self._restoring_device=False
@@ -115,7 +115,7 @@ class App:
         row=self.session_log.add(event,**fields)
         labels={'startup':'启动','status':'处理进度','api_send':'API 发出请求','api_wait':'API 等待','api_success':'API 成功',
                 'api_error':'API 错误','api_timeout':'API 超时','fatal':'已停止','voice_saved':'音色已建立','voice_selected':'音色切换','voice_deleted':'音色已删除',
-                'asr_done':'识别完成','asr_wait':'本地识别中','tts_begin':'开始合成','tts_wait':'本地合成中','tts_done':'合成完成',
+                'asr_done':'识别完成','asr_wait':'本地识别中','translation':'翻译内容','tts_begin':'开始合成','tts_wait':'本地合成中','tts_done':'合成完成',
                 'model_wait':'准备本地模型','stream_buffering':'等待首段译音','first_audio':'首段译音开始播放','play_begin':'开始播放','play_done':'播放完成'}
         parts=[f"[{row['time'][11:19]}] {labels.get(event,event)}"]
         for name,label in [('job_id','任务'),('request_number','请求'),('http_status','HTTP'),('provider_code','错误码'),('elapsed_s','耗时秒'),
@@ -130,6 +130,14 @@ class App:
         if event.startswith('api_'):self.api_status.set(text.split('] ',1)[-1])
         self.ui.stage(event,row)
 
+    def log_translation(self, zh_text, en_text):
+        # 翻译内容单独记在运行记录的“翻译内容”页，不混在进度与反馈里。
+        row=self.session_log.add('translation',message=f'中文：{zh_text} → 英文：{en_text}')
+        text=f"[{row['time'][11:19]}] 中文：{zh_text} → 英文：{en_text}"
+        self.translation_log.configure(state='normal');self.translation_log.insert('end',text+'\n');self.translation_log.see('end');self.translation_log.configure(state='disabled')
+        if int(self.translation_log.index('end-1c').split('.')[0])>1000:
+            self.translation_log.configure(state='normal');self.translation_log.delete('1.0','201.0');self.translation_log.configure(state='disabled')
+
     def export_log(self):
         path=filedialog.asksaveasfilename(title='导出诊断日志',initialfile=self.session_log.path.name,defaultextension='.jsonl',filetypes=[('诊断日志','*.jsonl')])
         if path:
@@ -141,7 +149,7 @@ class App:
         try:self.apply_service(silent=True)
         except SpeechError as exc:messagebox.showinfo('需要配置',str(exc));return
         if not self.allowed.get():
-            self.ui.show('service');messagebox.showinfo('需要配置','还没有允许调用 AI 服务：请在 AI 服务页勾选“允许调用已配置的 AI 服务”。');return
+            self.ui.show('service');messagebox.showinfo('需要配置','还没有允许用 AI 翻译：请在 AI 服务页勾选“允许用 AI 翻译”。');return
         if not self.key.get().strip() and not self.profile.allow_empty_key:
             self.ui.show('service');messagebox.showinfo('需要配置','请在 AI 服务页填写此服务的 Key。');return
         try:
@@ -304,11 +312,11 @@ class App:
         voice=self.voice_store.selected() if engine in ('zipvoice','sopro') else None
         if engine in ('zipvoice','sopro') and voice is None:
             self.ui.show('voices');raise SpeechError('请先创建并选择自己的声音。')
-        d={'input':self.inputs[idx].copy(),'output':self.outputs[out].copy(),'speed':self.speed.get(),'sid':self.sid.get(),'engine':engine,'key':None}
+        d={'input':self.inputs[idx].copy(),'output':self.outputs[out].copy(),'speed':self.speed.get(),'sid':self.sid.get(),'engine':engine,'key':None,'target_lang':self.target_lang.get()}
         if voice:d['reference_directory']=str(voice['directory'])
         if need_key:
             self.apply_service(silent=True)
-            if not self.allowed.get():raise SpeechError('还没有允许调用 AI 服务。')
+            if not self.allowed.get():raise SpeechError('还没有允许用 AI 翻译。')
             d['key']=self.key.get().strip()
             if not d['key'] and not self.profile.allow_empty_key:
                 self.ui.show('service');raise SpeechError('请在 AI 服务页填写此接口对应的 Key。')
@@ -366,7 +374,7 @@ class App:
         if automatic:self.continuous_button['text']='停止翻译'
         self.status.set('持续收音中：直接说中文，系统自动翻译、播放，无需逐句操作。' if automatic else '单句调试录音中，最长 8 秒。')
         def capture():
-            pieces=[];started=time.monotonic();segmenter=Segmenter()
+            pieces=[];started=time.monotonic();segmenter=Segmenter(threshold=0.02)
             class Combined:
                 def is_set(s):return stop.is_set() or end.is_set()
                 def wait(s,n):return stop.wait(n) or end.is_set()
@@ -374,6 +382,8 @@ class App:
                 for pcm in self.audio.capture_chunks(config['input']['id'],Combined(),expected_name=config['input']['name']):
                     if stop.is_set():break
                     if automatic:
+                        if self.paused.is_set():
+                            continue
                         result=segmenter.feed(pcm)
                         if result:self.enqueue('auto',result,config,epoch,stop)
                     else:
@@ -402,6 +412,9 @@ class App:
                     result=self.processes.local({'operation':'asr','pcm':base64.b64encode(data).decode()},stop,self.profile.api_key_env,
                         on_status=lambda value:event('api',{'event':'asr_wait','job_id':metrics['job_id'],**value}))
                     metrics['asr_s']=result['asr_s'];text=result['text'];event('zh',text)
+                    if kind=='auto' and (not text or not text.strip()):
+                        # 静音段识别为空，不翻译、不播报，直接处理下一句。
+                        continue
                     event('api',{'event':'asr_done','job_id':metrics['job_id'],'elapsed_s':result['asr_s']})
                     if kind=='asr':event('status','识别完成：先核对中文，再点「翻译并播放」。');continue
                 else:text=data
@@ -410,7 +423,8 @@ class App:
                     count=self.budget.reserve();event('status',f'正在翻译，麦克风继续收音……（本次调用 {count}/{self.budget.limit}）')
                     metrics['api_calls']=1
                     result=self.processes.translate_persistent(text,self.profile_path,c['key'],self.profile.api_key_env,stop,
-                        on_status=lambda value:event('api',{**value,'job_id':metrics['job_id'],'request_number':count}))
+                        on_status=lambda value:event('api',{**value,'job_id':metrics['job_id'],'request_number':count}),
+                        target_lang=c.get('target_lang','English'))
                     metrics['api_calls']=1;metrics['usage']=result.get('usage',{});metrics['text_request_s']=result['text_request_elapsed_s']
                     english=result['text'];event('en',english);numeric_guard(text,english)
                 else:english=text;event('en',english)
@@ -519,13 +533,21 @@ class App:
                 self.recording=False;self.automatic=False;self.record_button['text']='录制一段语音';self.continuous_button['text']='开始翻译'
             elif kind in ('zh','en'):
                 widget=self.zh if kind=='zh' else self.en;widget.delete('1.0','end');widget.insert('1.0',value)
+                if kind=='en':
+                    zh_text=self.zh.get('1.0','end').strip()
+                    pair=(zh_text,value)
+                    if getattr(self,'_last_logged_pair',None)!=pair:
+                        self._last_logged_pair=pair
+                        self.log_translation(zh_text,value)
             elif kind=='fatal':self.write_log('fatal',message=value);self.halt();self.status.set(value)
             elif kind=='status':
                 self.status.set(value);self.write_log('status',message=value,input_queue=self.jobs.qsize(),tts_queue=self.tts_jobs.qsize(),audio_queue=self.audio_jobs.qsize())
         self.root.after(60,self.poll)
     def halt(self):
         self.stop.set();self.record_stop.set();self.epoch+=1;self.active=0;self.manual_busy.clear()
-        self.recording=False;self.automatic=False;self.record_button['text']='录制一段语音';self.continuous_button.configure(text='开始翻译',state='normal')
+        self.recording=False;self.automatic=False;self.paused.clear();self.record_button['text']='录制一段语音';self.continuous_button.configure(text='开始翻译',state='normal')
+        try:self.pause_button.configure(text='暂停')
+        except Exception:pass
         self.processes.cancel()
         self.voice_processes.cancel()
         for pending in (self.jobs,self.tts_jobs,self.audio_jobs):
@@ -534,11 +556,26 @@ class App:
                 except queue.Empty:break
         self.status.set('已请求停止并清空队列；晚到译文不再提交播放。已发送的请求仍可能计费；设备异常时请手动静音。')
         self.write_log('stopped',message='用户或程序已停止当前任务，队列已清空。')
+    def toggle_pause(self):
+        # 暂停/继续：只冻结收音，不停进程、不清空队列，模型保持热着。
+        # 暂停时 capture 循环直接丢掉音频，不产生新句子；在途的翻译播完；
+        # 点“继续”立刻恢复收音。
+        if not self.recording or not self.automatic:
+            self.status.set('现在没有在翻译，暂停用不上。')
+            return
+        if self.paused.is_set():
+            self.paused.clear()
+            self.pause_button.configure(text='暂停')
+            self.status.set('已继续收音。')
+        else:
+            self.paused.set()
+            self.pause_button.configure(text='继续')
+            self.status.set('已暂停收音，模型保持热着，点“继续”马上接着翻。')
     def close(self):
         if self.setup_window and self.setup_window.window.winfo_exists():self.setup_window.close()
         self.halt();self.closed=True;self.key.set('')
         folder=self.session_log.path.parent;stamp=dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).strftime('%Y%m%d-%H%M%S')
-        report={'version':'0.9.2','attempted_text_requests':self.budget.used,'request_limit':self.budget.limit,'events':self.metrics,
+        report={'version':'0.9.3','attempted_text_requests':self.budget.used,'request_limit':self.budget.limit,'events':self.metrics,
                 'raw_audio_or_text_saved':False,'api_key_saved':False,'iphone_tested':False,
                 'measurement':'local processing/buffer timing, not physical audible latency'}
         (folder/f'voice-session-{stamp}-{uuid.uuid4().hex[:6]}.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')

@@ -128,7 +128,7 @@ def load_profile(path=None):
                    d.get('allow_usage') is True, api_key=stored_key)
 
 
-def prompt_for(mode):
+def prompt_for(mode, target_lang='English'):
     if mode == 'host':
         # 用户改过提示词就用改过的（存在 %APPDATA%\VoiceBridge\prompt.txt）；
         # 没改过就用程序自带的 translation_prompt.txt。每次调用都重读，
@@ -137,28 +137,38 @@ def prompt_for(mode):
         if override.is_file():
             text = override.read_text(encoding='utf-8-sig').strip()
             if text:
-                return text
-        return (ROOT/'translation_prompt.txt').read_text(encoding='utf-8-sig')
+                return _apply_target_lang(text, target_lang)
+        text = (ROOT/'translation_prompt.txt').read_text(encoding='utf-8-sig')
+        return _apply_target_lang(text, target_lang)
     if mode == 'comment':
         from comment_panel import COMMENT_PROMPT
         return COMMENT_PROMPT
     raise ValueError('mode 必须为 host 或 comment。')
 
 
-def payload_for(text, profile, mode):
+def _apply_target_lang(text, target_lang):
+    # 目标语言不是英语时，把提示词里的 English 换成目标语言名，
+    # 提示词就让模型翻成那门语言。英语不用换。
+    lang = (target_lang or 'English').strip() or 'English'
+    if lang == 'English':
+        return text
+    return text.replace('English', lang)
+
+
+def payload_for(text, profile, mode, target_lang='English'):
     if not isinstance(text, str) or not text.strip() or len(text) > 1500:
         raise ValueError('每条测试输入必须为 1–1500 字符。')
     return {'model': profile.model, 'messages': [
-        {'role': 'system', 'content': prompt_for(mode)},
+        {'role': 'system', 'content': prompt_for(mode, target_lang)},
         {'role': 'user', 'content': text}],
         'stream': False, profile.token_limit_field: profile.max_tokens,
         **profile.options}
 
 
-def request_translation(text, profile, mode='comment', allow_usage=False, opener=None):
+def request_translation(text, profile, mode='comment', allow_usage=False, opener=None, target_lang='English'):
     if not allow_usage:
         raise ValueError('网络调用关闭；只有明确允许消耗 API 用量后才可启用。')
-    body = payload_for(text, profile, mode)
+    body = payload_for(text, profile, mode, target_lang)
     key = os.environ.get(profile.api_key_env, '') or profile.api_key
     if not key and not profile.allow_empty_key:
         raise ValueError(f'缺少 {profile.api_key_env}；请在自己的设备或安全配置中填写，不要发送到聊天。')
