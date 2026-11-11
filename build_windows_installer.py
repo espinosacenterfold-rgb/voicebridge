@@ -1,5 +1,5 @@
 """Build a per-user Windows EXE installer from the verified portable manifest."""
-import argparse,hashlib,json,os,subprocess
+import argparse,hashlib,json,os,shutil,subprocess
 from pathlib import Path
 
 SOURCE=Path(__file__).resolve().parent
@@ -61,9 +61,8 @@ def main():
     if OUTPUT.exists():raise SystemExit('Preserving an existing installer; choose another --output path.')
     BUILD.mkdir(parents=True,exist_ok=True)
     OUTPUT.parent.mkdir(parents=True,exist_ok=True)
-    subprocess.run([str(CSC),'/nologo','/codepage:65001','/target:exe','/r:System.Drawing.dll',
-                    '/out:'+str(BUILD/'BuildIcon.exe'),str(SOURCE/'installer/BuildIcon.cs')],check=True)
-    subprocess.run([str(BUILD/'BuildIcon.exe'),str(BUILD/'TkTranslator.ico')],check=True)
+    # 图标直接用仓库里的 assets/voicebridge.ico，不再用 BuildIcon.cs 现场生成。
+    shutil.copyfile(SOURCE/'assets/voicebridge.ico',BUILD/'TkTranslator.ico')
     subprocess.run([str(CSC),'/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+',
                     '/r:System.Windows.Forms.dll','/win32icon:'+str(BUILD/'TkTranslator.ico'),
                     '/out:'+str(BUILD/'TkTranslator.exe'),str(SOURCE/'installer/Launcher.cs')],check=True)
